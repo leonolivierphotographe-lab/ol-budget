@@ -37,11 +37,42 @@ function ring(segs, total, { size = 180, sw = 16, track = '#ECE6DA', center = ''
 }
 const catIcon = (c, size = 38) => { const k = CATS[c] || CATS.autres; return `<span class="ci" style="--c:${k.c};width:${size}px;height:${size}px">${icon(k.i, size * 0.5)}</span>`; };
 
+// Solde réel = solde de départ + opérations liées à la carte depuis son ajout
+function accBalance(s, a) {
+  const since = a.since || '0000-00-00';
+  return Math.round(((+a.balance || 0) + s.tx.reduce((t, x) => t + (x.accountId === a.id && (x.at || x.date) >= since ? x.amount : 0), 0)) * 100) / 100;
+}
+function linkedSum(s, a) { const since = a.since || '0000-00-00'; return s.tx.reduce((t, x) => t + (x.accountId === a.id && (x.at || x.date) >= since ? x.amount : 0), 0); }
+
+// Camembert des dépenses (une couleur par catégorie)
+function pieChart(s, ym, size = 220) {
+  const by = realByCat(s, ym);
+  const items = Object.entries(by).filter(([c, v]) => c !== 'revenu' && v > 0).sort((a, b) => b[1] - a[1]);
+  const total = items.reduce((a, [, v]) => a + v, 0);
+  if (!total) return `<p class="empty center-t">Aucune dépense ce mois-ci pour l'instant.</p>`;
+  const r = size / 2, cx = r, cy = r;
+  let a0 = -Math.PI / 2, slices = '', labels = '';
+  for (const [c, v] of items) {
+    const ang = (v / total) * 2 * Math.PI, a1 = a0 + ang;
+    const col = CATS[c].c;
+    if (items.length === 1) slices += `<circle cx="${cx}" cy="${cy}" r="${r - 2}" fill="${col}" stroke="#fffdf8" stroke-width="3"/>`;
+    else {
+      const x0 = cx + (r - 2) * Math.cos(a0), y0 = cy + (r - 2) * Math.sin(a0), x1 = cx + (r - 2) * Math.cos(a1), y1 = cy + (r - 2) * Math.sin(a1);
+      slices += `<path d="M${cx},${cy} L${x0},${y0} A${r - 2},${r - 2} 0 ${ang > Math.PI ? 1 : 0} 1 ${x1},${y1} Z" fill="${col}" stroke="#fffdf8" stroke-width="3" stroke-linejoin="round"/>`;
+    }
+    const pct = Math.round((v / total) * 100);
+    if (pct >= 6) { const m = a0 + ang / 2, lr = items.length === 1 ? 0 : r * 0.62; labels += `<text x="${cx + lr * Math.cos(m)}" y="${cy + lr * Math.sin(m) + 5}" text-anchor="middle" class="pie-l">${pct}%</text>`; }
+    a0 = a1;
+  }
+  const legend = items.map(([c, v]) => `<div class="pl-row"><span class="pl-dot" style="background:${CATS[c].c}"></span>${catIcon(c, 30)}<b class="grow">${CATS[c].n}</b><span class="pl-pct">${Math.round((v / total) * 100)} %</span><b>${eur0(v)}</b></div>`).join('');
+  return `<div class="pie"><svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${slices}${labels}</svg></div><div class="pl">${legend}<div class="pl-row tot"><b class="grow">Total dépensé</b><b>${eur0(total)}</b></div></div>`;
+}
+
 function bankCard(a, i) {
   return `<button class="bcard" data-a="editAcc" data-id="${a.id}" style="background:${bankStyle(a.bank)};animation-delay:${i * 60}ms">
     <div class="bc-top"><span class="bc-bank">${esc(a.bank === 'Autre' ? a.name : a.bank)}</span></div>
     <div class="bc-chip"></div>
-    <div class="bc-bot"><span class="bc-bal">${ui.hide ? '••••' : eur(+a.balance || 0)}</span><span class="bc-net">${esc(a.name && a.bank !== 'Autre' ? a.name : 'VISA')}</span></div>
+    <div class="bc-bot"><span class="bc-bal">${ui.hide ? '••••' : eur(accBalance(sp(), a))}</span><span class="bc-net">${esc(a.name && a.bank !== 'Autre' ? a.name : 'VISA')}</span></div>
     <div class="bc-shine"></div></button>`;
 }
 
@@ -110,7 +141,9 @@ async function pinKey(k) {
     if (!data) { const s = V.registerFail(); ui.msg = s.fails >= 5 ? '' : `Code incorrect (${5 - s.fails} essai${5 - s.fails > 1 ? 's' : ''} restant${5 - s.fails > 1 ? 's' : ''})`; render(); if (s.until) tick(); return; }
     V.resetFails();
     S = data;
-    let ch = false; for (const k of Object.keys(S.spaces)) ch = applyRecurring(S.spaces[k]) || ch;
+    let ch = false;
+    for (const k of Object.keys(S.spaces)) for (const a of S.spaces[k].accounts) if (!a.since) { a.since = today(); ch = true; }
+    for (const k of Object.keys(S.spaces)) ch = applyRecurring(S.spaces[k]) || ch;
     if (ch) persist();
     ui.screen = 'app'; ui.tab = 'patrimoine'; ui.ym = curYm();
     render();
@@ -200,14 +233,17 @@ function nav() {
 
 function patrimoineView() {
   const s = sp();
-  const total = s.accounts.reduce((a, b) => a + (+b.balance || 0), 0);
+  const total = s.accounts.reduce((t, a) => t + accBalance(s, a), 0);
+  const inM = realIncome(s, curYm()), outM = realExpense(s, curYm()), rest = inM - outM;
   const ym = curYm();
   const fees = feesByAccount(s);
   return `${header()}<section class="pat">
     <div class="pat-total"><small>Total Patrimoine</small><div class="pat-n"><b>${ui.hide ? '•••• €' : eur(total)}</b><button class="ib sm" data-a="hide">${icon(ui.hide ? 'eye' : 'eyeoff', 18)}</button></div></div>
     <div class="cards">${s.accounts.map(bankCard).join('')}<button class="bcard add" data-a="newAcc">${icon('plus', 26)}<span>Ajouter une carte</span></button></div>
-    <div class="kpis"><div class="kpi in">${icon('in', 18)}<small>Revenus ${ymLabel(ym)}</small><b>${eur0(realIncome(s, ym))}</b></div>
-      <div class="kpi out">${icon('out', 18)}<small>Dépenses ${ymLabel(ym)}</small><b>${eur0(realExpense(s, ym))}</b></div></div>
+    <div class="kpis"><div class="kpi in">${icon('in', 18)}<small>Revenus ${ymLabel(ym)}</small><b>${eur0(inM)}</b></div>
+      <div class="kpi out">${icon('out', 18)}<small>Dépenses ${ymLabel(ym)}</small><b>${eur0(outM)}</b></div></div>
+    <div class="reste ${rest < 0 ? 'bad' : ''}"><div><small>Il te reste ce mois-ci</small><b>${ui.hide ? '•••• €' : eur(rest)}</b></div><div class="reste-calc">${eur0(inM)} − ${eur0(outM)}</div></div>
+    <div class="card"><div class="blk-h"><b>${icon('pie', 18)} Mes dépenses de ${ymLabel(ym, true)}</b></div>${pieChart(s, ym, 200)}</div>
     ${fees.total ? `<div class="card"><div class="row">${catIcon('frais', 36)}<div><b>Frais bancaires ${new Date().getFullYear()}</b><small>Ce que tes banques te prennent</small></div><b class="neg">${eur(fees.total)}</b></div>
       ${fees.list.map((f) => `<div class="feeline"><span>${esc(f.name)}</span><span>${eur(f.v)}</span></div>`).join('')}</div>` : ''}
   </section>`;
@@ -250,7 +286,10 @@ function budgetMain(s, ym) {
     <div class="split"><div><small>Dépenses (${dpct} %)</small><b class="neg">${eur0(dep)}</b></div><div class="r"><small>Épargne (${pct} %)</small><b class="pos">${eur0(ep)}</b></div></div>
     <div class="bar2"><span style="width:${Math.min(100, Math.max(0, dpct))}%"></span></div>
 
+    <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Camembert des dépenses</b><small>${ymLabel(ym)}</small></div>${pieChart(s, ym)}</div>
+
     <div class="blk"><div class="blk-h"><b>Revenus</b><b>${eur0(incomeTotal(s))}</b></div>
+      ${(() => { const ri = realIncome(s, ym) || incomeTotal(s), rd = realExpense(s, ym), rr = ri - rd; return `<div class="reste in-blk ${rr < 0 ? 'bad' : ''}"><div><small>Il te reste</small><b>${eur(rr)}</b></div><div class="reste-calc">${eur0(ri)} de revenus<br>− ${eur0(rd)} de dépenses</div></div><div class="pbar big"><span style="width:${ri ? Math.min(100, Math.max(0, (rr / ri) * 100)) : 0}%;background:${rr < 0 ? '#D9534F' : '#2E7D4F'}"></span></div>`; })()}
       ${s.incomes.map((r) => `<button class="line" data-a="editIncome" data-id="${r.id}">${catIcon('revenu', 36)}<div><b>${esc(r.name)}</b><small>Chaque mois, le ${r.day}</small></div><b>${eur(+r.amount)}</b></button>`).join('')}
       <button class="addline" data-a="newIncome">${icon('plus', 16)} Ajouter un revenu régulier</button></div>
 
@@ -487,15 +526,16 @@ const A = {
   editTx: (e) => { const t = sp().tx.find((x) => x.id === e.dataset.id); if (!t) return; openM('tx', { kind: t.amount > 0 ? 'in' : 'out', amount: String(Math.abs(t.amount)).replace('.', ','), label: t.label, cat: t.cat, date: t.date, accountId: t.accountId || '' }, { id: t.id }); },
   saveTx: () => { const m = ui.modal, d = m.d, s = sp(); const v = num(d.amount); if (!v) return toast('Indique un montant');
     const t = { date: d.date || today(), label: (d.label || CATS[d.cat]?.n || 'Opération').trim(), amount: d.kind === 'in' ? Math.abs(v) : -Math.abs(v), cat: d.kind === 'in' ? 'revenu' : d.cat === 'revenu' ? 'autres' : d.cat, accountId: d.accountId || null };
-    if (m.id) Object.assign(s.tx.find((x) => x.id === m.id), t); else s.tx.push({ id: uid(), ...t });
+    if (m.id) Object.assign(s.tx.find((x) => x.id === m.id), t); else s.tx.push({ id: uid(), at: today(), ...t });
     ui.modal = null; commit(); toast('Opération enregistrée'); },
   delTx: () => { const s = sp(); s.tx = s.tx.filter((x) => x.id !== ui.modal.id); ui.modal = null; commit(); },
   mSet: (e) => { ui.modal.d[e.dataset.f] = e.dataset.v; if (e.dataset.f === 'kind') ui.modal.d.cat = e.dataset.v === 'in' ? 'revenu' : SPACE_CATS[sp().kind][2]; render(); },
   // comptes
   newAcc: () => openM('acc', { bank: S.current === 'pro' ? 'Qonto' : 'La Banque Postale', name: '', balance: '' }),
-  editAcc: (e) => { const a = sp().accounts.find((x) => x.id === e.dataset.id); openM('acc', { ...a, balance: String(a.balance).replace('.', ',') }, { id: a.id }); },
-  saveAcc: () => { const m = ui.modal, s = sp(); const a = { bank: m.d.bank, name: (m.d.name || '').trim(), balance: num(m.d.balance) };
-    if (m.id) Object.assign(s.accounts.find((x) => x.id === m.id), a); else s.accounts.push({ id: uid(), ...a });
+  editAcc: (e) => { const s = sp(); const a = s.accounts.find((x) => x.id === e.dataset.id); openM('acc', { ...a, balance: String(accBalance(s, a)).replace('.', ',') }, { id: a.id }); },
+  saveAcc: () => { const m = ui.modal, s = sp(); const cur = num(m.d.balance); const a = { bank: m.d.bank, name: (m.d.name || '').trim() };
+    if (m.id) { const ex = s.accounts.find((x) => x.id === m.id); ex.since = ex.since || today(); Object.assign(ex, a, { balance: Math.round((cur - linkedSum(s, ex)) * 100) / 100 }); }
+    else { s.accounts.push({ id: uid(), ...a, balance: cur, since: today() }); for (const r of [...s.incomes, ...s.subs]) if (!r.accountId) r.accountId = s.accounts[0].id; }
     ui.modal = null; commit(); },
   delAcc: () => { const id = ui.modal.id; openConfirm('Supprimer cette carte ?', 'Les opérations liées sont conservées.', 'Supprimer', () => { const s = sp(); s.accounts = s.accounts.filter((x) => x.id !== id); s.tx.forEach((t) => { if (t.accountId === id) t.accountId = null; }); }); },
   // objectifs

@@ -139,7 +139,7 @@ export function applyRecurring(sp) {
       const key = `${r.id}-${ym}`;
       if (done.has(key)) continue;
       done.add(key);
-      sp.tx.push({ id: uid(), date: `${ym}-${pad(day)}`, label: r.name, amount: sign * Math.abs(+r.amount || 0), cat, accountId: r.accountId || null, rec: true });
+      sp.tx.push({ id: uid(), date: `${ym}-${pad(day)}`, label: r.name, amount: sign * Math.abs(+r.amount || 0), cat, accountId: r.accountId || sp.accounts[0]?.id || null, rec: true });
       changed = true;
     }
     ym = addMonths(ym, 1);

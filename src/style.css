@@ -285,3 +285,23 @@ small { color: var(--mute); font-size: 12.5px; }
 @media (min-width: 700px) { body { background: #ebe4d4; } #app { background: var(--bg); box-shadow: 0 0 60px -20px rgba(0, 0, 0, .3); } }
 
 .ob-sw { width: max-content; margin: 10px auto 0; }
+
+/* reste à vivre + camembert */
+.reste { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding: 16px 18px; border-radius: 20px; color: #fff; background: linear-gradient(135deg, #2a7449, #3f9a66); box-shadow: 0 14px 28px -16px rgba(46, 125, 79, .9); }
+.reste.bad { background: linear-gradient(135deg, #b3362f, #d9534f); }
+.reste > div { display: grid; }
+.reste small { color: rgba(255, 255, 255, .85); font-weight: 700; }
+.reste b { font-size: 28px; font-weight: 900; letter-spacing: -.6px; }
+.reste-calc { text-align: right; font-size: 13px; font-weight: 700; opacity: .9; }
+.reste.in-blk { margin: 4px 0 8px; box-shadow: none; }
+.pbar.big { height: 10px; margin-bottom: 8px; }
+.pie { display: grid; place-items: center; padding: 8px 0 4px; }
+.pie svg { filter: drop-shadow(0 10px 18px rgba(60, 45, 20, .18)); animation: pop .5s; }
+.pie-l { fill: #fff; font-weight: 900; font-size: 14px; paint-order: stroke; stroke: rgba(0, 0, 0, .25); stroke-width: 2px; }
+.pl { margin-top: 10px; }
+.pl-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.pl-row:last-child { border-bottom: 0; }
+.pl-row.tot { padding-top: 10px; }
+.pl-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pl-pct { color: var(--mute); font-weight: 800; font-size: 13px; min-width: 42px; text-align: right; }
+.center-t { text-align: center; }
