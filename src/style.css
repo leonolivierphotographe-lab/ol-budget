@@ -420,3 +420,7 @@ small { color: var(--mute); font-size: 12.5px; }
 .alert small { color: inherit; opacity: .85; }
 .alert.red { background: #fde8e7; color: #a12a24; box-shadow: inset 0 0 0 1.5px #f3b4b0; }
 .alert.orange { background: #fff1d6; color: #8a5a00; box-shadow: inset 0 0 0 1.5px #f2d18a; }
+
+.tog { margin-left: auto; width: 44px; height: 26px; border-radius: 99px; background: #d9d1c0; position: relative; flex: none; transition: .2s; }
+.tog i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: .2s; box-shadow: 0 2px 4px rgba(0,0,0,.2); }
+.tog.on { background: var(--green); } .tog.on i { left: 21px; }

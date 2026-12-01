@@ -2,6 +2,8 @@ import '@fontsource-variable/nunito';
 import './style.css';
 import * as V from './vault.js';
 import { icon, PICKER } from './icons.js';
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import {
   CATS, SPACE_CATS, SUBS, BANKS, GOAL_THEMES, bankStyle, today, curYm, addMonths, monthsBetween, ymLabel, ymShort,
   daysIn, dateLabel, eur, eur0, uid, esc, newRoot, incomeTotal, subsTotal, plannedByCat, plannedTotal, txOfMonth,
@@ -9,7 +11,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -36,7 +38,7 @@ const ui = {
 const sp = () => S.spaces[S.current];
 let saveT = null;
 const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => V.save(S), 250); };
-const commit = () => { persist(); render(); };
+const commit = () => { persist(); render(); if (S) scheduleNotifs(); };
 const toast = (m) => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
 
 // ============ composants graphiques ============
@@ -165,6 +167,7 @@ async function pinKey(k) {
     if (ch) persist();
     syncCats();
     ui.screen = 'app'; ui.tab = 'patrimoine'; ui.ym = curYm();
+    if (S.settings.notif === undefined) { askNotifPermission().then((ok) => { S.settings.notif = ok; persist(); scheduleNotifs(); }); } else scheduleNotifs();
     render();
   }
 }
@@ -551,6 +554,57 @@ function alertsHtml(s) {
   return html;
 }
 
+// ===== Notifications =====
+const NATIVE = Capacitor.isNativePlatform();
+function notifPlan() {
+  const items = []; const tdy = today();
+  for (const sp2 of Object.values(S.spaces)) {
+    if (!sp2.onboarded) continue;
+    const label = sp2.kind === 'pro' ? ' (Pro)' : '';
+    for (let k = 0; k < 2; k++) {
+      const mm = addMonths(curYm(), k);
+      for (const r of sp2.subs) for (const d of subDays(r, mm)) {
+        const iso = `${mm}-${pad(d)}`; if (iso <= tdy) continue;
+        const acc = sp2.accounts.find((a) => a.id === r.accountId) || sp2.accounts[0];
+        items.push({ at: iso, before: 1, title: `Prélèvement demain${label}`, body: `${r.name} : ${eur(+r.amount)}${acc ? ' sur ' + acc.bank : ''}` });
+      }
+    }
+    for (const p of projections(sp2)) if (p.first) items.push({ at: p.first.iso, before: 2, title: `⚠️ Risque de découvert${label}`, body: `${p.a.bank} pourrait passer à ${eur(p.first.bal)} le ${dateLabel(p.first.iso)} (après ${p.first.n}).` });
+  }
+  return items;
+}
+let notifT = null;
+function scheduleNotifs() { clearTimeout(notifT); notifT = setTimeout(doSchedule, 1500); }
+async function doSchedule() {
+  if (!S || S.settings.notif === false) return;
+  const plan = notifPlan();
+  if (NATIVE) {
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') return;
+      const pend = await LocalNotifications.getPending();
+      if (pend.notifications.length) await LocalNotifications.cancel({ notifications: pend.notifications.map((n) => ({ id: n.id })) });
+      const hour = +(S.settings.notifHour ?? 9);
+      const list = plan.map((it, i) => { const d = new Date(it.at + 'T00:00:00'); d.setDate(d.getDate() - it.before); d.setHours(hour, 0, 0, 0); return { id: 1000 + i, title: it.title, body: it.body, schedule: { at: d, allowWhileIdle: true }, smallIcon: 'ic_stat_olb', iconColor: '#7C5CE0' }; })
+        .filter((n) => n.schedule.at > new Date()).slice(0, 60);
+      if (list.length) await LocalNotifications.schedule({ notifications: list });
+    } catch (e) { console.warn('notif', e); }
+  } else if ('Notification' in window && Notification.permission === 'granted') {
+    // ordinateur : rappel à l'ouverture, une fois par jour
+    const key = 'olb.notifDay'; if (localStorage.getItem(key) === today()) return;
+    localStorage.setItem(key, today());
+    const soon = plan.filter((it) => { const d = new Date(it.at + 'T00:00:00'); d.setDate(d.getDate() - it.before); return d.toISOString().slice(0, 10) <= today(); });
+    for (const it of soon.slice(0, 5)) try { new Notification(it.title, { body: it.body, icon: './icon.svg' }); } catch {}
+  }
+}
+async function askNotifPermission() {
+  try {
+    if (NATIVE) { const r = await LocalNotifications.requestPermissions(); return r.display === 'granted'; }
+    if ('Notification' in window) { const r = await Notification.requestPermission(); return r === 'granted'; }
+  } catch {}
+  return false;
+}
+
 function subRow(r) {
   if (isPonct(r)) return `<button class="line" data-a="subEdit" data-id="${r.id}">${subLogo(r, 36)}<div class="grow"><b class="ell">${esc(r.name)}</b><small><span class="tag p">Ponctuel</span> le ${r.date ? dateLabel(r.date) : '—'}${r.date && r.date < today() ? ' · passé' : ''}</small></div><b>${eur(+r.amount)}</b></button>`;
   const when = r.freq === 'hebdo' ? `chaque ${WD[+(r.wday ?? 1)]}` : r.freq === 'annuel' ? `le ${r.day} ${ymLabel(`2000-${pad(r.month || 1)}`, true).split(' ')[0]}` : `le ${r.day}`;
@@ -728,6 +782,8 @@ function modalView() {
       <div class="set"><b>Espace actuel</b><span>Budget ${S.current === 'pro' ? 'Pro' : 'Perso'}</span></div>
       <button class="setb" data-a="cats">${icon('palette', 18)} Mes catégories et pictogrammes</button>
       <button class="setb" data-a="changePin">${icon('key', 18)} Changer le code PIN</button>
+      <button class="setb" data-a="notifToggle">${icon('bulb', 18)} Notifications (prélèvements, découvert) <span class="tog ${S.settings.notif ? 'on' : ''}"><i></i></span></button>
+      ${S.settings.notif ? `<label class="setb">${icon('clock', 18)} Heure des notifications <select data-in="notifHour">${[7, 8, 9, 10, 12, 18, 20].map((h) => `<option value="${h}" ${+(S.settings.notifHour ?? 9) === h ? 'selected' : ''}>${h} h</option>`).join('')}</select></label>` : ''}
       <label class="setb">${icon('bulb', 18)} Alerte si un compte passe sous <select data-in="alertMin">${[0, 50, 100, 200, 300, 500].map((v) => `<option value="${v}" ${+(S.settings.alertMin || 0) === v ? 'selected' : ''}>${v} €</option>`).join('')}</select></label>
       <label class="setb">${icon('timer', 18)} Verrouillage auto <select data-in="autolock">${[1, 3, 5, 10, 30].map((v) => `<option value="${v}" ${S.settings.autolock === v ? 'selected' : ''}>${v} min</option>`).join('')}</select></label>
       <button class="setb" data-a="backup">${icon('download', 18)} Sauvegarde chiffrée (export)</button>
@@ -892,6 +948,9 @@ const A = {
     for (const r of d.rows) if (r.on) { s.tx.push({ id: uid(), date: r.date, label: r.label.slice(0, 120), amount: r.amount, cat: r.cat, accountId: d.accountId || null, imp: true }); n++; }
     ui.modal = null; commit(); toast(`${n} opérations importées`); },
   // réglages
+  notifToggle: async () => {
+    if (S.settings.notif) { S.settings.notif = false; if (NATIVE) try { const p = await LocalNotifications.getPending(); if (p.notifications.length) await LocalNotifications.cancel({ notifications: p.notifications.map((n) => ({ id: n.id })) }); } catch {} persist(); render(); return; }
+    const ok = await askNotifPermission(); S.settings.notif = ok; persist(); render(); toast(ok ? 'Notifications activées' : "Autorise les notifications dans les réglages du téléphone"); if (ok) scheduleNotifs(); },
   changePin: () => openM('newPin', { p1: '', p2: '' }),
   saveNewPin: async () => { const { p1, p2 } = ui.modal.d; if (!/^\d{6}$/.test(p1)) return toast('6 chiffres'); if (p1 !== p2) return toast('Les codes ne correspondent pas'); await V.changePin(p1, S); ui.modal = null; render(); toast('Code PIN modifié'); },
   backup: () => { const blob = new Blob([V.exportVault()], { type: 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ol-budget-sauvegarde-${today()}.olb`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('Sauvegarde chiffrée téléchargée'); },
@@ -909,7 +968,8 @@ const INPUTS = {
   m: (el) => { ui.modal.d[el.dataset.f] = el.value; if ((['bank', 'months', 'target', 'saved', 'name', 'balance'].includes(el.dataset.f) && ['acc', 'goal'].includes(ui.modal.t)) || ui.modal.t === 'catEdit' || (ui.modal.t === 'subEdit' && ['name', 'freq', 'end', 'day', 'month', 'wday', 'start'].includes(el.dataset.f))) softRender(); },
   q: (el) => { ui.q = el.value; softRender(); },
   autolock: (el) => { S.settings.autolock = +el.value; persist(); },
-  alertMin: (el) => { S.settings.alertMin = +el.value; persist(); },
+  alertMin: (el) => { S.settings.alertMin = +el.value; persist(); scheduleNotifs(); },
+  notifHour: (el) => { S.settings.notifHour = +el.value; persist(); scheduleNotifs(); },
   bud: (el) => { sp().budgets[el.dataset.c] = num(el.value); persist(); },
   subAmt: (el) => { const r = sp().subs.find((x) => x.id === el.dataset.id); r.amount = num(el.value); persist(); },
   subDay: (el) => { const r = sp().subs.find((x) => x.id === el.dataset.id); r.day = Math.min(31, Math.max(1, +el.value || 1)); persist(); },

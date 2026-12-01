@@ -36,6 +36,7 @@ function createWindow() {
 app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
 
 app.whenReady().then(() => {
+  if (process.platform === 'win32') app.setAppUserModelId('com.leonolivier.olbudget');
   Menu.setApplicationMenu(null);
   protocol.handle('app', (req) => {
     const u = new URL(req.url);
@@ -45,7 +46,8 @@ app.whenReady().then(() => {
   });
   // aucune requête réseau sortante, aucune permission (caméra, micro, géoloc…)
   session.defaultSession.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(app|blob|data|devtools):/.test(d.url) }));
-  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'notifications'));
+  session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === 'notifications');
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());
