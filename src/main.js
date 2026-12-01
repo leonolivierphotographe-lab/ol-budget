@@ -11,7 +11,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.6.4';
+const APP_VERSION = '1.6.5';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -155,17 +155,21 @@ async function pinKey(k) {
   if (ui.screen === 'unlock') {
     if (V.lockState().until > Date.now()) { ui.pin = ''; return render(); }
     app.classList.add('busy');
-    const data = await V.unlock(pin);
+    let data = null;
+    try { data = await V.unlock(pin); } catch (err) { app.classList.remove('busy'); ui.pin = ''; ui.msg = 'Erreur de lecture des données : ' + (err.message || err); return render(); }
     app.classList.remove('busy');
     ui.pin = '';
     if (!data) { const s = V.registerFail(); ui.msg = s.fails >= 5 ? '' : `Code incorrect (${5 - s.fails} essai${5 - s.fails > 1 ? 's' : ''} restant${5 - s.fails > 1 ? 's' : ''})`; render(); if (s.until) tick(); return; }
     V.resetFails();
     S = data;
+    S.settings = S.settings || { autolock: 3 }; S.spaces = S.spaces || {};
+    try {
     let ch = false;
     for (const k of Object.keys(S.spaces)) for (const a of S.spaces[k].accounts) if (!a.since) { a.since = today(); ch = true; }
     for (const k of Object.keys(S.spaces)) ch = applyRecurring(S.spaces[k]) || ch;
     if (ch) persist();
     syncCats();
+    } catch (err) { console.error(err); toast('Données ouvertes (une petite erreur a été ignorée)'); }
     ui.screen = 'app'; ui.tab = 'patrimoine'; ui.ym = curYm();
     if (S.settings.notif === undefined) { askNotifPermission().then((ok) => { S.settings.notif = ok; persist(); scheduleNotifs(); }); } else scheduleNotifs();
     render();
@@ -1082,7 +1086,9 @@ app.addEventListener('click', (e) => {
 app.addEventListener('input', (e) => { const el = e.target; if (el.dataset.in && INPUTS[el.dataset.in] && el.type !== 'file' && el.type !== 'checkbox' && el.tagName !== 'SELECT') INPUTS[el.dataset.in](el); });
 app.addEventListener('change', (e) => { const el = e.target; if (el.dataset.in && INPUTS[el.dataset.in] && (el.type === 'file' || el.type === 'checkbox' || el.tagName === 'SELECT')) INPUTS[el.dataset.in](el); });
 document.addEventListener('keydown', (e) => {
-  if (ui.screen !== 'app' && /^[0-9]$/.test(e.key)) pinKey(e.key);
+  const dg = /^(Digit|Numpad)([0-9])$/.exec(e.code || '');
+  const digit = /^[0-9]$/.test(e.key) ? e.key : dg ? dg[2] : null;
+  if (ui.screen !== 'app' && digit && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (!e.repeat) pinKey(digit); }
   else if (ui.screen !== 'app' && e.key === 'Backspace') pinKey('del');
   else if (e.key === 'Escape' && ui.modal) closeM();
 });
