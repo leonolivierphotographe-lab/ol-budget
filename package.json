@@ -1,0 +1,74 @@
+{
+  "name": "ol-budget",
+  "version": "1.0.0",
+  "description": "OL Budget — gestion de budget Perso & Pro",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "win": "vite build && electron-builder --win nsis portable --x64"
+  },
+  "author": "Léon Olivier",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "@fontsource-variable/nunito": "^5.3.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "lucide": "^0.460.0",
+    "pdfjs-dist": "^4.10.38",
+    "png2icons": "^2.0.1",
+    "resedit": "^2.0.3",
+    "vite": "^5.4.21"
+  },
+  "productName": "OL Budget",
+  "private": true,
+  "build": {
+    "appId": "com.leonolivier.olbudget",
+    "productName": "OL Budget",
+    "copyright": "© 2026 Léon Olivier",
+    "files": [
+      "dist/**/*",
+      "electron/main.cjs",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "afterPack": "electron/afterPack.cjs",
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "OL Budget",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "OL-Budget-Setup-${version}.exe",
+      "language": "1036",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": {
+      "artifactName": "OL-Budget-Portable-${version}.exe"
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "compression": "maximum"
+  }
+}

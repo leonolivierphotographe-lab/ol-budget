@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OL Budget</string>
+    <string name="title_activity_main">OL Budget</string>
+    <string name="package_name">com.leonolivier.olbudget</string>
+    <string name="custom_url_scheme">com.leonolivier.olbudget</string>
+</resources>

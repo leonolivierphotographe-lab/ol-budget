@@ -1,0 +1,7 @@
+{
+  "appId": "com.leonolivier.olbudget",
+  "appName": "OL Budget",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false, "captureInput": true, "webContentsDebuggingEnabled": false },
+  "server": { "androidScheme": "https" }
+}
