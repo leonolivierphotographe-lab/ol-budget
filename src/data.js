@@ -102,15 +102,18 @@ export function newRoot() {
   return { v: 1, current: 'perso', settings: { autolock: 3 }, spaces: { perso: newSpace('perso'), pro: newSpace('pro') } };
 }
 
-export const incomeTotal = (sp) => sp.incomes.reduce((a, b) => a + (+b.amount || 0), 0);
+export const incDays = (r, ym) => r.kind === 'ponct' ? (r.date && r.date.slice(0, 7) === ym ? [+r.date.slice(8, 10)] : []) : (r.end && ym > r.end.slice(0, 7) ? [] : [Math.min(+r.day || 1, daysIn(ym))]);
+export const incomeTotal = (sp) => sp.incomes.filter((b) => b.kind !== 'ponct').reduce((a, b) => a + (+b.amount || 0), 0);
+export const incomeOfMonth = (sp, ym) => sp.incomes.reduce((a, r) => a + incDays(r, ym).length * (+r.amount || 0), 0);
 export const subsTotal = (sp) => sp.subs.filter((b) => !b.end || b.end >= today()).reduce((a, b) => a + subMonthly(b), 0);
-export const plannedByCat = (sp) => {
+export const subsOfMonth = (sp, ym) => sp.subs.reduce((a, r) => a + subDays(r, ym).length * (+r.amount || 0), 0);
+export const plannedByCat = (sp, ym) => {
   const o = {};
   for (const c of SPACE_CATS[sp.kind]) if (+sp.budgets[c]) o[c] = +sp.budgets[c];
-  const s = subsTotal(sp); if (s) o.abonnements = s;
+  const s = ym ? subsOfMonth(sp, ym) : subsTotal(sp); if (s) o.abonnements = s;
   return o;
 };
-export const plannedTotal = (sp) => Object.values(plannedByCat(sp)).reduce((a, b) => a + b, 0);
+export const plannedTotal = (sp, ym) => Object.values(plannedByCat(sp, ym)).reduce((a, b) => a + b, 0);
 
 export const txOfMonth = (sp, ym) => sp.tx.filter((t) => t.date.startsWith(ym));
 export function realByCat(sp, ym) {
@@ -128,6 +131,7 @@ export function subDays(r, ym) {
   if (r.start && ym < r.start.slice(0, 7)) return [];
   if (r.end && ym > r.end.slice(0, 7)) return [];
   const freq = r.freq || 'mensuel';
+  if (freq === 'ponctuel') return r.date && r.date.slice(0, 7) === ym ? [+r.date.slice(8, 10)] : [];
   let days = [];
   if (freq === 'hebdo') {
     const [y, m] = ym.split('-').map(Number); const wd = +(r.wday ?? 1);
@@ -140,7 +144,7 @@ export function subDays(r, ym) {
   }
   return days.filter((dd) => (!r.start || `${ym}-${pad(dd)}` >= r.start) && (!r.end || `${ym}-${pad(dd)}` <= r.end));
 }
-export const subMonthly = (r) => { const a = +r.amount || 0; return { hebdo: (a * 52) / 12, trimestriel: a / 3, annuel: a / 12 }[r.freq] ?? a; };
+export const subMonthly = (r) => { const a = +r.amount || 0; return { hebdo: (a * 52) / 12, trimestriel: a / 3, annuel: a / 12, ponctuel: 0 }[r.freq] ?? a; };
 
 export function applyRecurring(sp) {
   if (!sp.onboarded) return false;
@@ -151,7 +155,7 @@ export function applyRecurring(sp) {
   while (monthsBetween(ym, cym) >= 0) {
     const last = daysIn(ym);
     const items = [
-      ...sp.incomes.map((r) => ({ r, sign: 1, cat: 'revenu', days: [Math.min(+r.day || 1, last)] })),
+      ...sp.incomes.map((r) => ({ r, sign: 1, cat: 'revenu', days: incDays(r, ym) })),
       ...sp.subs.map((r) => ({ r, sign: -1, cat: 'abonnements', days: subDays(r, ym) })),
     ];
     for (const { r, sign, cat, days } of items) for (const day of days) {
@@ -178,7 +182,7 @@ export function goalCalc(g) {
 
 export function tips(sp, ym) {
   const out = [];
-  const plan = plannedByCat(sp); const real = realByCat(sp, ym);
+  const plan = plannedByCat(sp, ym); const real = realByCat(sp, ym);
   for (const [c, v] of Object.entries(plan)) {
     if ((real[c] || 0) > v) out.push(`Tu as dépassé ton budget ${CATS[c].n} de ${eur0(real[c] - v)} ce mois-ci.`);
   }
