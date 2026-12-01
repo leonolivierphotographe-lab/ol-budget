@@ -11,7 +11,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.6.2';
+const APP_VERSION = '1.6.3';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -38,7 +38,7 @@ const ui = {
 const sp = () => S.spaces[S.current];
 let saveT = null;
 const persist = () => { clearTimeout(saveT); saveT = setTimeout(() => V.save(S), 250); };
-const commit = () => { persist(); render(); if (S) scheduleNotifs(); };
+const commit = () => { if (S) for (const k of Object.keys(S.spaces)) applyRecurring(S.spaces[k]); persist(); render(); if (S) scheduleNotifs(); };
 const toast = (m) => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
 
 // ============ composants graphiques ============

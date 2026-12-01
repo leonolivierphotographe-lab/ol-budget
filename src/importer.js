@@ -101,6 +101,9 @@ export function parseCsv(text) {
     if (col.amount < 0) col.amount = find(/(montant|amount)/);
     col.debit = find(/debit/);
     col.credit = find(/credit/);
+    if (col.debit >= 0 && col.debit === col.credit) { col.sens = col.debit; col.debit = -1; col.credit = -1; }
+    const sensCol = h.findIndex((c) => /^(sens|type|nature de l'operation|side|debit\/credit|credit\/debit)$/.test(c));
+    if (col.sens == null && sensCol >= 0) col.sens = sensCol;
     if (col.label < 0) col.label = h.findIndex((_, i) => i !== col.date && i !== col.amount && i !== col.debit && i !== col.credit);
   } else hi = -1;
 
@@ -115,6 +118,7 @@ export function parseCsv(text) {
       else if (!isNaN(c) && c !== 0) amount = Math.abs(c);
     }
     if (isNaN(amount) && col.amount >= 0) amount = parseAmount(r[col.amount]);
+    if (!isNaN(amount) && col.sens != null && col.sens >= 0) { const sv = norm(r[col.sens]); if (/debit|sortie|depense|out|^d$|^-$/.test(sv)) amount = -Math.abs(amount); else if (/credit|entree|recette|in$|^c$|^\+$/.test(sv)) amount = Math.abs(amount); }
     if (isNaN(amount) || amount === 0) continue;
     const label = String(r[col.label] ?? '').replace(/\s+/g, ' ').trim() || 'Opération';
     out.push({ date, label, amount: Math.round(amount * 100) / 100 });
