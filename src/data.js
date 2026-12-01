@@ -105,7 +105,8 @@ export function newRoot() {
 
 export const incDays = (r, ym) => r.kind === 'ponct' ? (r.date && r.date.slice(0, 7) === ym ? [+r.date.slice(8, 10)] : []) : (r.end && ym > r.end.slice(0, 7) ? [] : [Math.min(+r.day || 1, daysIn(ym))]);
 export const incomeTotal = (sp) => sp.incomes.filter((b) => b.kind !== 'ponct').reduce((a, b) => a + (+b.amount || 0), 0);
-export const incomeOfMonth = (sp, ym) => sp.incomes.reduce((a, r) => a + incDays(r, ym).length * (+r.amount || 0), 0);
+export const incAmt = (r, ym) => (r.amounts && r.amounts[ym] != null ? +r.amounts[ym] : +r.amount || 0);
+export const incomeOfMonth = (sp, ym) => sp.incomes.reduce((a, r) => a + incDays(r, ym).length * incAmt(r, ym), 0);
 export const subsTotal = (sp) => sp.subs.filter((b) => !b.end || b.end >= today()).reduce((a, b) => a + subMonthly(b), 0);
 export const subsOfMonth = (sp, ym) => sp.subs.reduce((a, r) => a + subDays(r, ym).length * (+r.amount || 0), 0);
 export const plannedByCat = (sp, ym) => {
@@ -156,15 +157,17 @@ export function applyRecurring(sp) {
   while (monthsBetween(ym, cym) >= 0) {
     const last = daysIn(ym);
     const items = [
-      ...sp.incomes.map((r) => ({ r, sign: 1, cat: 'revenu', days: incDays(r, ym) })),
+      ...sp.incomes.map((r) => ({ r, sign: 1, cat: 'revenu', days: incDays(r, ym), inc: true })),
       ...sp.subs.map((r) => ({ r, sign: -1, cat: 'abonnements', days: subDays(r, ym) })),
     ];
-    for (const { r, sign, cat, days } of items) for (const day of days) {
+    for (const { r, sign, cat, days, inc } of items) for (const day of days) {
+      const amt = inc ? incAmt(r, ym) : +r.amount || 0;
+      if (inc && !amt) continue; // revenu variable pas encore saisi pour ce mois
       if (ym === cym && day > dayNow) continue;
       const key = days.length > 1 ? `${r.id}-${ym}-${day}` : `${r.id}-${ym}`;
       if (done.has(key)) continue;
       done.add(key);
-      sp.tx.push({ id: uid(), date: `${ym}-${pad(day)}`, label: r.name, amount: sign * Math.abs(+r.amount || 0), cat, accountId: r.accountId || sp.accounts[0]?.id || null, rec: true });
+      sp.tx.push({ id: uid(), date: `${ym}-${pad(day)}`, label: r.name, amount: sign * Math.abs(amt), cat, recId: r.id, accountId: r.accountId || sp.accounts[0]?.id || null, rec: true });
       changed = true;
     }
     ym = addMonths(ym, 1);

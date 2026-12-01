@@ -531,3 +531,11 @@ small { color: var(--mute); font-size: 12.5px; }
   .home, .synth, .calpage, .sheet { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .home > .hcal { grid-column: span 2; grid-row: span 2; }
 }
+
+.warnc { background: #fff1d6 !important; color: #9a6a00; }
+.editm { margin-left: 4px; background: #f3eee3; box-shadow: none; }
+.hist { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 10px; }
+.hist > div { background: var(--card); border-radius: 12px; padding: 8px 4px; text-align: center; display: grid; box-shadow: inset 0 0 0 1px var(--line); }
+.hist > div.cur { box-shadow: inset 0 0 0 2px var(--green); }
+.hist b { font-size: 12.5px; }
+.hint2 { text-align: center; color: var(--mute); font-size: 13px; margin: 8px 0; line-height: 1.4; }
