@@ -1,7 +1,7 @@
 import '@fontsource-variable/nunito';
 import './style.css';
 import * as V from './vault.js';
-import { icon } from './icons.js';
+import { icon, PICKER } from './icons.js';
 import {
   CATS, SPACE_CATS, SUBS, BANKS, GOAL_THEMES, bankStyle, today, curYm, addMonths, monthsBetween, ymLabel, ymShort,
   daysIn, dateLabel, eur, eur0, uid, esc, newRoot, incomeTotal, subsTotal, plannedByCat, plannedTotal, txOfMonth,
@@ -9,11 +9,27 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
+
+// ===== catégories personnalisées et pictogrammes =====
+const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
+const mShort = (m) => MS[+m.slice(5, 7) - 1];
+const BASE_CATS = JSON.parse(JSON.stringify(CATS));
+const BASE_SPACE = JSON.parse(JSON.stringify(SPACE_CATS));
+const COLORS = ['#2E9D6A', '#3B6FD8', '#D9534F', '#8E5BD8', '#E58A2B', '#C9A227', '#1FA5B8', '#C2185B', '#6A5ACD', '#795548', '#455A64', '#00897B'];
+function syncCats() {
+  for (const k of Object.keys(CATS)) if (!BASE_CATS[k]) delete CATS[k];
+  for (const [k, v] of Object.entries(BASE_CATS)) CATS[k] = { ...v };
+  for (const k of Object.keys(SPACE_CATS)) SPACE_CATS[k] = [...BASE_SPACE[k]];
+  if (!S) return;
+  S.cats = S.cats || []; S.catIcons = S.catIcons || {};
+  for (const c of S.cats) { CATS[c.key] = { n: c.n, i: c.i, c: c.c, custom: true }; if (SPACE_CATS[c.space] && !SPACE_CATS[c.space].includes(c.key)) SPACE_CATS[c.space].push(c.key); }
+  for (const [k, ic] of Object.entries(S.catIcons)) if (CATS[k]) { CATS[k].i = ic.i || CATS[k].i; CATS[k].c = ic.c || CATS[k].c; }
+}
 let S = null; // données déchiffrées
 const ui = {
   screen: V.hasVault() ? 'unlock' : 'create', pin: '', pin1: '', msg: '',
-  tab: 'patrimoine', ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
+  tab: 'patrimoine', sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
   hide: false, q: '', acc: 'all', calDay: null,
 };
 
@@ -147,6 +163,7 @@ async function pinKey(k) {
     for (const k of Object.keys(S.spaces)) for (const a of S.spaces[k].accounts) if (!a.since) { a.since = today(); ch = true; }
     for (const k of Object.keys(S.spaces)) ch = applyRecurring(S.spaces[k]) || ch;
     if (ch) persist();
+    syncCats();
     ui.screen = 'app'; ui.tab = 'patrimoine'; ui.ym = curYm();
     render();
   }
@@ -229,7 +246,7 @@ function header(title) {
 }
 
 function nav() {
-  const t = [['patrimoine', 'wallet', 'Patrimoine'], ['objectifs', 'target', 'Objectifs'], ['add', 'plus', ''], ['activite', 'activity', 'Activité'], ['budget', 'pie', 'Budget']];
+  const t = [['patrimoine', 'wallet', 'Patrimoine'], ['budget', 'pie', 'Budget'], ['add', 'plus', ''], ['synthese', 'bars', 'Synthèse'], ['objectifs', 'target', 'Objectifs'], ['activite', 'activity', 'Activité']];
   return `<nav class="nav">${t.map(([k, i, n]) => k === 'add' ? `<button class="fab" data-a="addTx" aria-label="Ajouter">${icon('plus', 28, 2.4)}</button>` : `<button class="${ui.tab === k ? 'on' : ''}" data-a="tab" data-t="${k}">${icon(i, 22)}<span>${n}</span></button>`).join('')}</nav>`;
 }
 
@@ -263,7 +280,7 @@ function budgetView() {
   const months = [addMonths(ym, -1), ym, addMonths(ym, 1)];
   const top = `<div class="bhead">${header()}
     <div class="months"><button data-a="month" data-d="-1">${ymShort(months[0])}</button><b>${ymShort(ym)}</b><button data-a="month" data-d="1">${ymShort(months[2])}</button></div>
-    <div class="seg"><button class="${ui.bsub === 'calendrier' ? 'on' : ''}" data-a="bsub" data-v="calendrier">${icon('calendar', 16)} Calendrier</button><button class="${ui.bsub === 'budget' ? 'on' : ''}" data-a="bsub" data-v="budget">${icon('wallet', 16)} Budget</button><button class="${ui.bsub === 'prevision' ? 'on' : ''}" data-a="bsub" data-v="prevision">${icon('trend', 16)} Prévision</button><button class="${ui.bsub === 'recap' ? 'on' : ''}" data-a="bsub" data-v="recap">${icon('file', 16)} Récap</button></div>
+    <div class="seg"><button class="${ui.bsub === 'calendrier' ? 'on' : ''}" data-a="bsub" data-v="calendrier">${icon('calendar', 16)} Calendrier</button><button class="${ui.bsub === 'budget' ? 'on' : ''}" data-a="bsub" data-v="budget">${icon('wallet', 16)} Budget</button><button class="${ui.bsub === 'prevision' ? 'on' : ''}" data-a="bsub" data-v="prevision">${icon('trend', 16)} Prévision</button></div>
     <div class="range">1 ${ymLabel(ym).split(' ')[0]} → ${daysIn(ym)} ${ymLabel(ym).split(' ')[0]}</div></div>`;
   const body = ui.bsub === 'calendrier' ? calendarView(s, ym) : ui.bsub === 'prevision' ? previsionView(s, ym) : ui.bsub === 'recap' ? recapView(s) : budgetMain(s, ym);
   return `${top}<section class="sheet">${body}</section>`;
@@ -345,7 +362,7 @@ function recapDetail(s, key) {
   if (isYear) {
     const ms = Array.from({ length: 12 }, (_, i) => `${key}-${pad(i + 1)}`).map((m) => [m, recapTotals(txOfMonth(s, m))]);
     const mx = Math.max(1, ...ms.map(([, v]) => Math.max(v.inc, v.out)));
-    monthly = `<div class="blk"><div class="blk-h"><b>Mois par mois</b></div><div class="ybars">${ms.map(([m, v]) => `<button class="yb" data-a="rSel" data-k="${m}"><div class="yb-c"><span class="in" style="height:${(v.inc / mx) * 110}px"></span><span class="out" style="height:${(v.out / mx) * 110}px"></span></div><small>${ymShort(m).slice(0, 3)}</small></button>`).join('')}</div><p class="hint"><span class="lg in"></span> Entrées <span class="lg out"></span> Sorties · touche un mois pour le détail</p></div>`;
+    monthly = `<div class="blk"><div class="blk-h"><b>Mois par mois</b></div><div class="ybars">${ms.map(([m, v]) => `<button class="yb" data-a="rSel" data-k="${m}"><div class="yb-c"><span class="in" style="height:${(v.inc / mx) * 110}px"></span><span class="out" style="height:${(v.out / mx) * 110}px"></span></div><small>${mShort(m)}</small></button>`).join('')}</div><p class="hint"><span class="lg in"></span> Entrées <span class="lg out"></span> Sorties · touche un mois pour le détail</p></div>`;
   }
   return `<button class="back" data-a="rBack">${icon('left', 18)} Retour au récap</button>
     <h2 class="rtitle">${title}</h2>
@@ -356,6 +373,98 @@ function recapDetail(s, key) {
       <div class="seg2 full"><button class="${ui.rList === 'out' ? 'on' : ''}" data-a="rList" data-v="out">Dépenses (${list.filter((x) => x.amount < 0).length})</button><button class="${ui.rList === 'in' ? 'on' : ''}" data-a="rList" data-v="in">Entrées (${list.filter((x) => x.amount > 0).length})</button><button class="${ui.rList === 'all' ? 'on' : ''}" data-a="rList" data-v="all">Tout</button></div>
       ${shown.length ? shown.slice(0, 1500).map((x) => `<div class="rline">${txLine(x).replace('<button class="line"', '<button class="line"')}<small class="rdate">${dateLabel(x.date)}</small></div>`).join('') : '<p class="empty">Aucune opération.</p>'}
       ${shown.length ? `<div class="pl-row tot"><b class="grow">Total ${ui.rList === 'in' ? 'des entrées' : ui.rList === 'out' ? 'des dépenses' : '(entrées − dépenses)'}</b><b>${eur(shown.reduce((a, x) => a + x.amount, 0))}</b></div>` : ''}</div>`;
+}
+
+// ===== Synthèse avec graphiques =====
+function barsChart(data, w = 340, h = 180) {
+  const max = Math.max(1, ...data.map((d) => Math.max(d.a, d.b)));
+  const n = data.length, gw = (w - 10) / n, bw = Math.min(14, gw / 3);
+  let out = '';
+  [0.25, 0.5, 0.75, 1].forEach((f) => { const y = h - 24 - (h - 40) * f; out += `<line x1="0" x2="${w}" y1="${y}" y2="${y}" class="grid"/>`; });
+  data.forEach((d, i) => {
+    const x = 5 + i * gw + gw / 2, ha = ((h - 40) * d.a) / max, hb = ((h - 40) * d.b) / max;
+    out += `<rect x="${x - bw - 1}" y="${h - 24 - ha}" width="${bw}" height="${Math.max(1.5, ha)}" rx="3" fill="#3f9a66"><title>Entrées ${eur0(d.a)}</title></rect>`;
+    out += `<rect x="${x + 1}" y="${h - 24 - hb}" width="${bw}" height="${Math.max(1.5, hb)}" rx="3" fill="#d9534f"><title>Sorties ${eur0(d.b)}</title></rect>`;
+    out += `<text x="${x}" y="${h - 6}" text-anchor="middle" class="ax ${d.cur ? 'cur' : ''}">${d.l}</text>`;
+  });
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart">${out}</svg><p class="hint"><span class="lg in"></span> Entrées <span class="lg out"></span> Sorties</p>`;
+}
+function lineChart(points, w = 340, h = 170, color = '#7c5ce0') {
+  const vals = points.map((p) => p.v), min = Math.min(0, ...vals), max = Math.max(1, ...vals), rng = max - min || 1;
+  const n = points.length, step = (w - 40) / Math.max(1, n - 1);
+  const X = (i) => 20 + i * step, Y = (v) => 26 + (h - 56) * (1 - (v - min) / rng);
+  const pts = points.map((p, i) => `${X(i)},${Y(p.v)}`).join(' ');
+  const zero = Y(0);
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${w}" y1="${zero}" y2="${zero}" class="grid"/>
+    <polygon points="${X(0)},${zero} ${pts} ${X(n - 1)},${zero}" fill="url(#lg1)"/>
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    ${points.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.v)}" r="${i === n - 1 ? 5 : 3}" fill="#fff" stroke="${color}" stroke-width="2.5"/><text x="${X(i)}" y="${h - 6}" text-anchor="middle" class="ax">${p.l}</text>`).join('')}
+    <text x="${X(n - 1)}" y="${Y(points[n - 1].v) - 10}" text-anchor="end" class="lv">${eur0(points[n - 1].v)}</text></svg>`;
+}
+function hbars(items) {
+  const max = Math.max(1, ...items.map((x) => x.v));
+  return items.map((x) => `<div class="hb">${x.ic || ''}<div class="grow"><div class="lh"><b class="ell">${esc(x.n)}</b><b>${eur(x.v)}</b></div><div class="pbar"><span style="width:${(x.v / max) * 100}%;background:${x.c}"></span></div>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div></div>`).join('');
+}
+function periodKeys() {
+  if (ui.sPer === 'annee') { const y = String(ui.sYear); return { key: y, prev: String(ui.sYear - 1), label: `Année ${y}`, prevLabel: String(ui.sYear - 1) }; }
+  return { key: ui.sYm, prev: addMonths(ui.sYm, -1), label: ymLabel(ui.sYm, true).replace(/^./, (c) => c.toUpperCase()), prevLabel: ymLabel(addMonths(ui.sYm, -1)) };
+}
+function syntheseView() {
+  const s = sp();
+  if (ui.rSel) return `${header('Synthèse')}<section class="synth">${recapDetail(s, ui.rSel)}</section>`;
+  const P = periodKeys();
+  const list = s.tx.filter((t) => t.date.startsWith(P.key));
+  const T = recapTotals(list), Tp = recapTotals(s.tx.filter((t) => t.date.startsWith(P.prev)));
+  const rate = T.inc ? Math.round((T.net / T.inc) * 100) : 0;
+  const delta = Tp.out ? Math.round(((T.out - Tp.out) / Tp.out) * 100) : null;
+  // séries pour graphiques
+  const series = ui.sPer === 'annee'
+    ? Array.from({ length: 12 }, (_, i) => `${P.key}-${pad(i + 1)}`)
+    : Array.from({ length: 6 }, (_, i) => addMonths(P.key, i - 5));
+  const sd = series.map((m) => { const t = recapTotals(txOfMonth(s, m)); return { l: mShort(m), a: t.inc, b: t.out, net: t.net, cur: m === curYm() }; });
+  let cum = 0; const line = sd.map((d) => ({ l: d.l, v: (cum += d.net) }));
+  const top = list.filter((t) => t.amount < 0).sort((a, b) => a.amount - b.amount).slice(0, 5).map((t) => ({ n: t.label, v: -t.amount, c: CATS[t.cat]?.c || '#999', ic: catIcon(t.cat, 32), sub: `${CATS[t.cat]?.n || 'Autres'} · ${dateLabel(t.date)}` }));
+  const banks = {}; for (const t of list) if (t.amount < 0) { const a = s.accounts.find((x) => x.id === t.accountId); const k = a ? a.bank : 'Sans compte'; banks[k] = (banks[k] || 0) - t.amount; }
+  const bankItems = Object.entries(banks).sort((a, b) => b[1] - a[1]).map(([n, v]) => ({ n, v, c: '#7c5ce0', ic: `<span class="ci" style="--c:#7c5ce0">${icon('card', 16)}</span>` }));
+  // intérêts bancaires (année de la période)
+  const y = P.key.slice(0, 4);
+  const it = s.tx.filter((t) => t.cat === 'interets' && t.date.startsWith(y)).sort((a, b) => b.date.localeCompare(a.date));
+  const itIn = it.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0), itOut = it.filter((t) => t.amount < 0).reduce((a, t) => a - t.amount, 0);
+  const itM = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`).map((m) => { const l = it.filter((t) => t.date.startsWith(m)); return { l: mShort(m), a: l.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0), b: l.filter((t) => t.amount < 0).reduce((a, t) => a - t.amount, 0) }; });
+  return `${header('Synthèse')}<section class="synth">
+    <div class="seg2"><button class="${ui.sPer === 'mois' ? 'on' : ''}" data-a="sPer" data-v="mois">${icon('calendar', 14)} Mois</button><button class="${ui.sPer === 'annee' ? 'on' : ''}" data-a="sPer" data-v="annee">${icon('trend', 14)} Année</button></div>
+    <div class="ysel"><button class="ib" data-a="sNav" data-d="-1">${icon('left', 20)}</button><b>${P.label}</b><button class="ib" data-a="sNav" data-d="1">${icon('right', 20)}</button></div>
+    <div class="kgrid">
+      <div class="kc in"><span>${icon('in', 18)}</span><small>Entrées</small><b>${eur0(T.inc)}</b></div>
+      <div class="kc out"><span>${icon('out', 18)}</span><small>Sorties</small><b>${eur0(T.out)}</b>${delta !== null ? `<em class="${delta > 0 ? 'neg' : 'pos'}">${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} % vs ${P.prevLabel}</em>` : ''}</div>
+      <div class="kc net ${T.net < 0 ? 'bad' : ''}"><span>${icon('wallet', 18)}</span><small>Il reste</small><b>${eur0(T.net)}</b></div>
+      <div class="kc rate"><span>${icon('piggy', 18)}</span><small>Taux d'épargne</small><b>${rate} %</b></div>
+    </div>
+    <div class="blk"><div class="blk-h"><b>${icon('bars', 18)} Entrées et sorties</b><small>${ui.sPer === 'annee' ? y : '6 derniers mois'}</small></div>${barsChart(sd)}</div>
+    <div class="blk"><div class="blk-h"><b>${icon('line', 18)} Évolution de ton épargne</b><small>cumulée</small></div>${lineChart(line)}</div>
+    <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Dépenses par catégorie</b></div>${pieChart(s, P.key, 210, T.by)}</div>
+    <div class="blk"><div class="blk-h"><b>${icon('trophy', 18)} Tes 5 plus grosses dépenses</b></div>${top.length ? hbars(top) : '<p class="empty">Aucune dépense.</p>'}</div>
+    ${bankItems.length ? `<div class="blk"><div class="blk-h"><b>${icon('card', 18)} Dépenses par banque</b></div>${hbars(bankItems)}</div>` : ''}
+    <div class="blk int"><div class="blk-h"><b>${icon('percent', 18)} Intérêts bancaires ${y}</b></div>
+      <div class="rsum"><div><small>Reçus</small><b class="pos">+${eur(itIn)}</b></div><div><small>Payés</small><b class="neg">−${eur(itOut)}</b></div><div><small>Bilan</small><b class="${itIn - itOut < 0 ? 'neg' : 'pos'}">${eur(itIn - itOut)}</b></div></div>
+      ${it.length ? barsChart(itM).replace('Entrées <span', 'Intérêts reçus <span').replace('Sorties</p>', 'Intérêts payés (agios…)</p>') + `<div class="int-list">${it.slice(0, 200).map(txLine).join('')}</div>` : `<p class="empty">Aucun intérêt enregistré en ${y}. Les intérêts de livret (reçus) et les agios / intérêts débiteurs (payés) sont détectés automatiquement à l'import des relevés, ou ajoute-les avec la catégorie « Intérêts bancaires ».</p>`}
+      ${(() => { const add = it.filter((t) => t.amount < 0).length; return add && itOut > 0 ? `<p class="tipx">${icon('bulb', 16)} Tu as payé ${eur(itOut)} d'intérêts en ${y}. Éviter le découvert, même quelques jours, supprime ces agios.</p>` : ''; })()}
+      <button class="addline" data-a="addInterest">${icon('plus', 16)} Ajouter un intérêt</button></div>
+    <div class="blk"><div class="blk-h"><b>${icon('file', 18)} Récap détaillé ${ui.sPer === 'annee' ? 'par année' : y}</b></div>${recapList(s, y)}</div>
+  </section>`;
+}
+function recapList(s, y) {
+  if (ui.sPer === 'annee') {
+    const years = [...new Set(s.tx.map((t) => t.date.slice(0, 4)))].sort().reverse();
+    const tots = years.map((yy) => [yy, recapTotals(s.tx.filter((t) => t.date.startsWith(yy)))]);
+    const max = Math.max(1, ...tots.map(([, t]) => Math.max(t.inc, t.out)));
+    return tots.length ? tots.map(([yy, t]) => recapRow(yy, `Année ${yy}`, t, max)).join('') : '<p class="empty">Aucune opération.</p>';
+  }
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`).filter((m) => m === curYm() || s.tx.some((t) => t.date.startsWith(m))).reverse();
+  const tots = months.map((m) => [m, recapTotals(txOfMonth(s, m))]);
+  const max = Math.max(1, ...tots.map(([, t]) => Math.max(t.inc, t.out)));
+  return tots.length ? tots.map(([m, t]) => recapRow(m, ymLabel(m, true).replace(/^./, (c) => c.toUpperCase()), t, max)).join('') + `<p class="hint">Touche un mois pour voir le listing complet des entrées et des dépenses.</p>` : '<p class="empty">Aucune opération.</p>';
 }
 
 function calendarView(s, ym) {
@@ -443,7 +552,7 @@ function modalView() {
   let body = '';
   const accOpts = (sel) => `<option value="">— Aucun compte —</option>${s.accounts.map((a) => `<option value="${a.id}" ${sel === a.id ? 'selected' : ''}>${esc(a.bank)}${a.name ? ' · ' + esc(a.name) : ''}</option>`).join('')}`;
   const catChips = (sel, kind) => {
-    const cats = kind === 'in' ? ['revenu'] : [...new Set([...SPACE_CATS[s.kind], 'abonnements', 'frais', 'autres'])];
+    const cats = kind === 'in' ? ['revenu', 'interets'] : [...new Set([...SPACE_CATS[s.kind], 'abonnements', 'frais', 'interets', 'autres'])];
     return `<div class="catchips">${cats.map((c) => `<button class="cc ${sel === c ? 'on' : ''}" data-a="mSet" data-f="cat" data-v="${c}" style="--c:${CATS[c].c}">${icon(CATS[c].i, 16)}<span>${CATS[c].n}</span></button>`).join('')}</div>`;
   };
   if (m.t === 'tx') {
@@ -502,11 +611,12 @@ function modalView() {
         <label class="drop">${icon('file', 34, 1.6)}<b>${d.loading ? 'Lecture en cours…' : 'Choisir un fichier PDF ou CSV'}</b><input type="file" accept=".pdf,.csv,.txt,application/pdf,text/csv" data-in="importFile"></label>
         ${d.err ? `<p class="lock-err">${esc(d.err)}</p>` : ''}`
       : `<p><b>${d.rows.length}</b> opération${d.rows.length > 1 ? 's' : ''} trouvée${d.rows.length > 1 ? 's' : ''} · ${d.rows.filter((r) => r.dup).length} déjà présente(s) · frais bancaires : <b class="neg">${eur(d.rows.filter((r) => r.cat === 'frais').reduce((a, r) => a - r.amount, 0))}</b></p>
-        <div class="imp">${d.rows.map((r, i) => `<div class="impr ${r.on ? '' : 'off'}"><input type="checkbox" data-in="impOn" data-i="${i}" ${r.on ? 'checked' : ''}><div class="grow"><b class="ell">${esc(r.label)}</b><small>${dateLabel(r.date)}${r.dup ? ' · doublon' : ''}</small></div><select data-in="impCat" data-i="${i}">${[...new Set([...SPACE_CATS[s.kind], 'abonnements', 'frais', 'autres', 'revenu', r.cat])].map((c) => `<option value="${c}" ${r.cat === c ? 'selected' : ''}>${CATS[c].n}</option>`).join('')}</select><b class="${r.amount < 0 ? '' : 'pos'}">${eur(r.amount)}</b></div>`).join('')}</div>
+        <div class="imp">${d.rows.map((r, i) => `<div class="impr ${r.on ? '' : 'off'}"><input type="checkbox" data-in="impOn" data-i="${i}" ${r.on ? 'checked' : ''}><div class="grow"><b class="ell">${esc(r.label)}</b><small>${dateLabel(r.date)}${r.dup ? ' · doublon' : ''}</small></div><select data-in="impCat" data-i="${i}">${[...new Set([...SPACE_CATS[s.kind], 'abonnements', 'frais', 'interets', 'autres', 'revenu', r.cat])].map((c) => `<option value="${c}" ${r.cat === c ? 'selected' : ''}>${CATS[c].n}</option>`).join('')}</select><b class="${r.amount < 0 ? '' : 'pos'}">${eur(r.amount)}</b></div>`).join('')}</div>
         <div class="mact"><button class="btn soft" data-a="impReset">Autre fichier</button><button class="btn primary grow" data-a="impSave">Importer ${d.rows.filter((r) => r.on).length} opérations</button></div>`}`;
   } else if (m.t === 'settings') {
     body = `<h2>${icon('settings', 22)} Réglages</h2>
       <div class="set"><b>Espace actuel</b><span>Budget ${S.current === 'pro' ? 'Pro' : 'Perso'}</span></div>
+      <button class="setb" data-a="cats">${icon('palette', 18)} Mes catégories et pictogrammes</button>
       <button class="setb" data-a="changePin">${icon('key', 18)} Changer le code PIN</button>
       <label class="setb">${icon('timer', 18)} Verrouillage auto <select data-in="autolock">${[1, 3, 5, 10, 30].map((v) => `<option value="${v}" ${S.settings.autolock === v ? 'selected' : ''}>${v} min</option>`).join('')}</select></label>
       <button class="setb" data-a="backup">${icon('download', 18)} Sauvegarde chiffrée (export)</button>
@@ -514,6 +624,19 @@ function modalView() {
       <button class="setb" data-a="redoOb">${icon('reset', 18)} Refaire la configuration de cet espace</button>
       <button class="setb danger" data-a="wipe">${icon('trash', 18)} Tout effacer</button>
       <p class="hint">OL Budget ${APP_VERSION} · données chiffrées AES-256 sur cet appareil uniquement, sans serveur ni publicité.</p>`;
+  } else if (m.t === 'cats') {
+    const keys = [...new Set([...SPACE_CATS[s.kind], 'abonnements', 'frais', 'interets', 'autres', 'revenu'])];
+    body = `<h2>${icon('palette', 22)} Catégories et pictogrammes</h2><p class="hint">Touche une catégorie pour changer son icône ou sa couleur.</p>
+      <div class="catgrid">${keys.map((k) => `<button class="cg" data-a="catEdit" data-c="${k}">${catIcon(k, 44)}<span>${esc(CATS[k].n)}</span></button>`).join('')}
+      <button class="cg" data-a="catNew"><span class="ci" style="--c:#7c5ce0;width:44px;height:44px">${icon('plus', 22)}</span><span>Nouvelle</span></button></div>`;
+  } else if (m.t === 'catEdit') {
+    const d = m.d;
+    body = `<h2>${d.key ? 'Modifier' : 'Nouvelle catégorie'}</h2>
+      <div class="catprev"><span class="ci" style="--c:${d.c};width:64px;height:64px">${icon(d.i, 32)}</span><b>${esc(d.n || 'Nom de la catégorie')}</b></div>
+      <label class="fld"><span>Nom</span><input data-in="m" data-f="n" maxlength="24" value="${esc(d.n)}" ${d.custom ? '' : 'disabled'} placeholder="Ex : Vacances"></label>
+      <div class="fld"><span>Couleur</span></div><div class="colors">${COLORS.map((c) => `<button class="col ${d.c === c ? 'on' : ''}" style="background:${c}" data-a="pickColor" data-v="${c}"></button>`).join('')}</div>
+      <div class="fld"><span>Pictogramme</span></div><div class="icons">${PICKER.map((n) => `<button class="pic ${d.i === n ? 'on' : ''}" style="--c:${d.c}" data-a="pickIcon" data-v="${n}">${icon(n, 22)}</button>`).join('')}</div>
+      <div class="mact">${d.custom && d.key ? `<button class="btn danger" data-a="catDel">${icon('trash', 18)}</button>` : ''}${!d.custom && S.catIcons?.[d.key] ? `<button class="btn soft" data-a="catReset">${icon('reset', 18)}</button>` : ''}<button class="btn primary grow" data-a="catSave">Enregistrer</button></div>`;
   } else if (m.t === 'newPin') {
     body = `<h2>${icon('key', 22)} Nouveau code PIN</h2><label class="fld"><span>Nouveau code (6 chiffres)</span><input type="password" inputmode="numeric" maxlength="6" data-in="m" data-f="p1" value="${esc(m.d.p1)}"></label>
       <label class="fld"><span>Confirmer</span><input type="password" inputmode="numeric" maxlength="6" data-in="m" data-f="p2" value="${esc(m.d.p2)}"></label>
@@ -536,7 +659,7 @@ function render() {
   if (!s.onboarded) { app.className = 'scr-ob'; app.innerHTML = obView() + modalView(); }
   else {
     app.className = `scr-app tab-${ui.tab}`;
-    const v = { patrimoine: patrimoineView, budget: budgetView, objectifs: objectifsView, activite: activiteView }[ui.tab]();
+    const v = { patrimoine: patrimoineView, budget: budgetView, objectifs: objectifsView, activite: activiteView, synthese: syntheseView }[ui.tab]();
     app.innerHTML = `<main class="main">${v}</main>${nav()}${modalView()}`;
   }
   const sm = document.querySelector('.sheetm'); if (sm) sm.scrollTop = mScroll;
@@ -563,7 +686,22 @@ const A = {
   rView: (e) => { ui.rView = e.dataset.v; ui.rSel = null; render(); },
   rYear: (e) => { ui.rYear += +e.dataset.d; render(); },
   rSel: (e) => { ui.rSel = e.dataset.k; ui.rList = 'out'; window.scrollTo(0, 0); render(); },
-  rBack: () => { ui.rSel = ui.rSel && ui.rSel.length === 7 && ui.rView === 'annee' ? ui.rSel.slice(0, 4) : null; render(); },
+  rBack: () => { ui.rSel = ui.rSel && ui.rSel.length === 7 && ui.sPer === 'annee' ? ui.rSel.slice(0, 4) : null; render(); },
+  sPer: (e) => { ui.sPer = e.dataset.v; ui.rSel = null; render(); },
+  sNav: (e) => { if (ui.sPer === 'annee') ui.sYear += +e.dataset.d; else { ui.sYm = addMonths(ui.sYm, +e.dataset.d); ui.sYear = +ui.sYm.slice(0, 4); } render(); },
+  addInterest: () => openM('tx', { kind: 'in', amount: '', label: 'Intérêts livret', cat: 'interets', date: today(), accountId: sp().accounts[0]?.id || '' }),
+  // catégories & pictogrammes
+  cats: () => openM('cats', {}),
+  catEdit: (e) => { const k = e.dataset.c; const c = CATS[k]; openM('catEdit', { key: k, n: c.n, i: c.i, c: c.c, custom: !!c.custom }); },
+  catNew: () => openM('catEdit', { key: '', n: '', i: 'spark', c: COLORS[0], custom: true }),
+  pickIcon: (e) => { ui.modal.d.i = e.dataset.v; render(); },
+  pickColor: (e) => { ui.modal.d.c = e.dataset.v; render(); },
+  catSave: () => { const d = ui.modal.d; if (!d.n.trim()) return toast('Donne un nom'); S.cats = S.cats || []; S.catIcons = S.catIcons || {};
+    if (d.custom) { if (d.key) Object.assign(S.cats.find((x) => x.key === d.key), { n: d.n.trim(), i: d.i, c: d.c }); else S.cats.push({ key: 'c' + uid(), n: d.n.trim(), i: d.i, c: d.c, space: S.current }); }
+    else S.catIcons[d.key] = { i: d.i, c: d.c };
+    syncCats(); ui.modal = { t: 'cats', d: {} }; commit(); toast('Catégorie enregistrée'); },
+  catReset: () => { const k = ui.modal.d.key; delete S.catIcons[k]; syncCats(); ui.modal = { t: 'cats', d: {} }; commit(); },
+  catDel: () => { const k = ui.modal.d.key; S.cats = S.cats.filter((x) => x.key !== k); for (const sp2 of Object.values(S.spaces)) { sp2.tx.forEach((t) => { if (t.cat === k) t.cat = 'autres'; }); delete sp2.budgets[k]; } syncCats(); ui.modal = { t: 'cats', d: {} }; commit(); },
   rList: (e) => { ui.rList = e.dataset.v; render(); },
   mode: (e) => { ui.mode = e.dataset.v; render(); },
   calDay: (e) => { ui.calDay = +e.dataset.d === ui.calDay ? null : +e.dataset.d; render(); },
@@ -586,7 +724,7 @@ const A = {
   addTx: (e) => { const k = e.dataset.k || 'out'; openM('tx', { kind: k, amount: '', label: '', cat: k === 'in' ? 'revenu' : SPACE_CATS[sp().kind][2], date: today(), accountId: sp().accounts[0]?.id || '' }); },
   editTx: (e) => { const t = sp().tx.find((x) => x.id === e.dataset.id); if (!t) return; openM('tx', { kind: t.amount > 0 ? 'in' : 'out', amount: String(Math.abs(t.amount)).replace('.', ','), label: t.label, cat: t.cat, date: t.date, accountId: t.accountId || '' }, { id: t.id }); },
   saveTx: () => { const m = ui.modal, d = m.d, s = sp(); const v = num(d.amount); if (!v) return toast('Indique un montant');
-    const t = { date: d.date || today(), label: (d.label || CATS[d.cat]?.n || 'Opération').trim(), amount: d.kind === 'in' ? Math.abs(v) : -Math.abs(v), cat: d.kind === 'in' ? 'revenu' : d.cat === 'revenu' ? 'autres' : d.cat, accountId: d.accountId || null };
+    const t = { date: d.date || today(), label: (d.label || CATS[d.cat]?.n || 'Opération').trim(), amount: d.kind === 'in' ? Math.abs(v) : -Math.abs(v), cat: d.kind === 'in' ? (d.cat === 'interets' ? 'interets' : 'revenu') : d.cat === 'revenu' ? 'autres' : d.cat, accountId: d.accountId || null };
     if (m.id) Object.assign(s.tx.find((x) => x.id === m.id), t); else s.tx.push({ id: uid(), at: today(), ...t });
     ui.modal = null; commit(); toast('Opération enregistrée'); },
   delTx: () => { const s = sp(); s.tx = s.tx.filter((x) => x.id !== ui.modal.id); ui.modal = null; commit(); },
@@ -641,7 +779,7 @@ const INPUTS = {
   obIncomeDay: (el) => { sp().incomes[0] && (sp().incomes[0].day = +el.value); persist(); },
   obSubAmt: (el) => { const ex = sp().subs.find((x) => x.name === ui.ob.edit); if (ex) ex.amount = num(el.value); persist(); softRender(); },
   obCat: (el) => { const s = sp(); const c = el.dataset.c; const v = num(el.value); s.budgets[c] = s.weekly[c] === 'w' ? Math.round((v * 52) / 12) : v; persist(); softRender(); },
-  m: (el) => { ui.modal.d[el.dataset.f] = el.value; if (['bank', 'months', 'target', 'saved', 'name', 'balance'].includes(el.dataset.f) && ['acc', 'goal'].includes(ui.modal.t)) softRender(); },
+  m: (el) => { ui.modal.d[el.dataset.f] = el.value; if ((['bank', 'months', 'target', 'saved', 'name', 'balance'].includes(el.dataset.f) && ['acc', 'goal'].includes(ui.modal.t)) || ui.modal.t === 'catEdit') softRender(); },
   q: (el) => { ui.q = el.value; softRender(); },
   autolock: (el) => { S.settings.autolock = +el.value; persist(); },
   bud: (el) => { sp().budgets[el.dataset.c] = num(el.value); persist(); },
@@ -683,7 +821,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ============ verrouillage automatique ============
-function doLock() { if (!S) return; V.save(S); V.lock(); S = null; ui.modal = null; ui.screen = 'unlock'; ui.pin = ''; render(); }
+function doLock() { if (!S) return; V.save(S); V.lock(); S = null; syncCats(); ui.modal = null; ui.screen = 'unlock'; ui.pin = ''; render(); }
 let hiddenAt = 0, lastAct = Date.now();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); if (S) V.save(S); }

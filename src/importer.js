@@ -4,8 +4,9 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
+const INTERETS = /(int[eé]r[eê]ts?|agios|r[eé]mun[eé]ration (livret|compte)|\bint\.? (cr[eé]d|d[eé]b)|capitalisation)/i;
 const RULES = [
-  ['frais', /\b(frais|cotis|cotisation|commission|agios|int[eé]r[eê]ts? d[eé]biteurs|com(\.|mission)? interv|tenue de compte|option|forfait|carte .*annuel|incident|rejet|lettre d'information|pack|formule de compte)\b/i],
+  ['frais', /\b(frais|cotis|cotisation|commission|com(\.|mission)? interv|tenue de compte|option|forfait|carte .*annuel|incident|rejet|lettre d'information|pack|formule de compte)\b/i],
   ['abonnements', /(netflix|spotify|deezer|disney|canal|prime video|amazon prime|youtube|apple\.com|icloud|google (one|storage)|onlyfans|tinder|bumble|snapchat|duolingo|basic.?fit|fitness park|strava|hbo|max\b|paramount|crunchyroll|adobe|microsoft|chatgpt|openai|claude|anthropic|free mobile|sfr|orange|bouygues|sosh|red by)/i],
   ['courses', /(carrefour|leclerc|auchan|lidl|aldi|intermarch|super u|hyper u|monoprix|franprix|casino|picard|g20|cora|match|netto|grand frais|biocoop|naturalia|carrefour city)/i],
   ['restaurants', /(mcdo|mc donald|burger king|kfc|quick|subway|uber ?eats|deliveroo|just ?eat|restaurant|resto|brasserie|pizza|sushi|kebab|starbucks|boulangerie|cafe|caf[eé]|bar )/i],
@@ -18,6 +19,7 @@ const RULES = [
 const INCOME = /(salaire|paie|virement (re[cç]u|de |sepa re[cç]u)|vir(ement)? (inst )?re[cç]u|remboursement|rembt|caf\b|pole emploi|france travail|prime|avoir|vir sepa de|dep[oô]t|versement)/i;
 
 export function guessCategory(label, amount) {
+  if (INTERETS.test(label)) return 'interets';
   if (amount > 0) return 'revenu';
   for (const [cat, re] of RULES) if (re.test(label)) return cat;
   if (/(retrait|dab)/i.test(label)) return 'autres';

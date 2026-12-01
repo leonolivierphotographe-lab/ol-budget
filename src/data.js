@@ -9,6 +9,7 @@ export const CATS = {
   sante: { n: 'Santé', i: 'pill', c: '#1FA5B8' },
   abonnements: { n: 'Abonnements', i: 'tv', c: '#6A5ACD' },
   frais: { n: 'Frais bancaires', i: 'bank', c: '#8A8F98' },
+  interets: { n: 'Intérêts bancaires', i: 'percent', c: '#C2185B' },
   locaux: { n: 'Locaux', i: 'building', c: '#C9A227' },
   materiel: { n: 'Matériel', i: 'camera', c: '#2E9D6A' },
   marketing: { n: 'Pub & marketing', i: 'mega', c: '#E58A2B' },
