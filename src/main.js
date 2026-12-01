@@ -5,11 +5,11 @@ import { icon, PICKER } from './icons.js';
 import {
   CATS, SPACE_CATS, SUBS, BANKS, GOAL_THEMES, bankStyle, today, curYm, addMonths, monthsBetween, ymLabel, ymShort,
   daysIn, dateLabel, eur, eur0, uid, esc, newRoot, incomeTotal, subsTotal, plannedByCat, plannedTotal, txOfMonth,
-  realByCat, realIncome, realExpense, applyRecurring, goalCalc, tips, pad,
+  realByCat, realIncome, realExpense, applyRecurring, goalCalc, tips, pad, subDays, subMonthly,
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -29,7 +29,7 @@ function syncCats() {
 let S = null; // données déchiffrées
 const ui = {
   screen: V.hasVault() ? 'unlock' : 'create', pin: '', pin1: '', msg: '',
-  tab: 'patrimoine', sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
+  tab: 'patrimoine', subYm: curYm(), subDay: null, sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
   hide: false, q: '', acc: 'all', calDay: null,
 };
 
@@ -260,6 +260,7 @@ function patrimoineView() {
     <div class="pat-total"><small>Total Patrimoine</small><div class="pat-n"><b>${ui.hide ? '•••• €' : eur(total)}</b><button class="ib sm" data-a="hide">${icon(ui.hide ? 'eye' : 'eyeoff', 18)}</button></div></div>
     <div class="cards">${s.accounts.map(bankCard).join('')}<button class="bcard add" data-a="newAcc">${icon('plus', 26)}<span>Ajouter une carte</span></button></div>
     <div class="reste ${rest < 0 ? 'bad' : ''}"><div><small>Il te reste ce mois-ci</small><b>${ui.hide ? '•••• €' : eur(rest)}</b></div><div class="reste-calc">${eur0(inM)} de revenus<br>− ${eur0(outM)} de dépenses</div></div>
+    <button class="subbtn" data-a="subsEdit">${icon('calendar', 20)}<div class="grow"><b>Calendrier des abonnements</b><small>${s.subs.length} abonnement${s.subs.length > 1 ? 's' : ''} · ${eur0(subsTotal(s))} / mois</small></div>${icon('right', 18)}</button>
     <div class="card"><div class="blk-h"><b>${icon('pie', 18)} Mes dépenses de ${ymLabel(ym, true)}</b></div>${pieChart(s, ym, 220)}</div>
     <div class="kpis"><div class="kpi in">${icon('in', 18)}<small>Revenus ${ymLabel(ym)}</small><b>${eur0(inM)}</b></div>
       <div class="kpi out">${icon('out', 18)}<small>Dépenses ${ymLabel(ym)}</small><b>${eur0(outM)}</b></div></div>
@@ -467,13 +468,50 @@ function recapList(s, y) {
   return tots.length ? tots.map(([m, t]) => recapRow(m, ymLabel(m, true).replace(/^./, (c) => c.toUpperCase()), t, max)).join('') + `<p class="hint">Touche un mois pour voir le listing complet des entrées et des dépenses.</p>` : '<p class="empty">Aucune opération.</p>';
 }
 
+// ===== Calendrier des abonnements =====
+const subColor = (r) => r.color || (SUBS.perso.concat(SUBS.pro).find((x) => x[0] === r.name) || [0, '#6A5ACD'])[1];
+const subLogo = (r, size = 30) => { const k = SUBS.perso.concat(SUBS.pro).find((x) => x[0] === r.name); const l = r.icon ? icon(r.icon, size * 0.5) : esc((k && k[2]) || r.name.slice(0, 2)); return `<span class="slogo" style="background:${subColor(r)};width:${size}px;height:${size}px;font-size:${size * 0.36}px">${l}</span>`; };
+const FREQ = { mensuel: 'Tous les mois', hebdo: 'Chaque semaine', trimestriel: 'Tous les 3 mois', annuel: 'Une fois par an' };
+const WD = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+function subsCalView(s) {
+  const ym = ui.subYm; const n = daysIn(ym); const [y, m] = ym.split('-').map(Number);
+  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const per = {}; let total = 0;
+  for (const r of s.subs) for (const d of subDays(r, ym)) { (per[d] = per[d] || []).push(r); total += +r.amount || 0; }
+  const tdy = today();
+  let cells = '';
+  for (let i = 0; i < first; i++) cells += '<span></span>';
+  for (let d = 1; d <= n; d++) {
+    const list = per[d] || []; const iso = `${ym}-${pad(d)}`;
+    cells += `<button class="sday ${iso === tdy ? 'tdy' : ''} ${iso < tdy ? 'past' : ''} ${ui.subDay === d ? 'sel' : ''} ${list.length ? 'has' : ''}" data-a="subDaySel" data-d="${d}"><span class="dn">${d}</span><div class="sl">${list.slice(0, 3).map((r) => subLogo(r, 16)).join('')}${list.length > 3 ? `<i>+${list.length - 3}</i>` : ''}</div>${list.length ? `<em>${eur0(list.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}</button>`;
+  }
+  const upcoming = [];
+  for (let k = 0; k < 3; k++) { const mm = addMonths(curYm(), k); for (const r of s.subs) for (const d of subDays(r, mm)) { const iso = `${mm}-${pad(d)}`; if (iso >= tdy) upcoming.push({ r, iso }); } }
+  upcoming.sort((a, b) => a.iso.localeCompare(b.iso));
+  const daysTo = (iso) => Math.round((new Date(iso) - new Date(tdy)) / 86400000);
+  const dayList = ui.subDay ? (per[ui.subDay] || []) : null;
+  const yearTotal = s.subs.reduce((a, r) => a + subMonthly(r) * 12, 0);
+  return `<h2>${icon('calendar', 22)} Calendrier des abonnements</h2>
+    <div class="ysel"><button class="ib" data-a="subMonth" data-d="-1">${icon('left', 20)}</button><b>${ymLabel(ym, true).replace(/^./, (c) => c.toUpperCase())}</b><button class="ib" data-a="subMonth" data-d="1">${icon('right', 20)}</button></div>
+    <div class="rsum"><div><small>Ce mois-ci</small><b class="neg">${eur(total)}</b></div><div><small>Abonnements</small><b>${s.subs.length}</b></div><div><small>Par an</small><b>${eur0(yearTotal)}</b></div></div>
+    <div class="cal scal"><div class="cal-h">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div><div class="cal-g">${cells}</div></div>
+    ${dayList ? `<div class="blk"><div class="blk-h"><b>Le ${ui.subDay} ${ymLabel(ym, true)}</b></div>${dayList.length ? dayList.map((r) => subRow(r)).join('') : '<p class="empty">Aucun prélèvement ce jour-là.</p>'}</div>` : ''}
+    <div class="blk"><div class="blk-h"><b>${icon('clock', 18)} Prochains prélèvements</b></div>${upcoming.slice(0, 8).map(({ r, iso }) => { const dt = daysTo(iso); return `<button class="line" data-a="subEdit" data-id="${r.id}">${subLogo(r, 36)}<div class="grow"><b class="ell">${esc(r.name)}</b><small>${dateLabel(iso)} · ${dt === 0 ? "aujourd'hui" : dt === 1 ? 'demain' : `dans ${dt} jours`}</small></div><b>${eur(+r.amount)}</b></button>`; }).join('') || '<p class="empty">Aucun prélèvement prévu.</p>'}</div>
+    <div class="blk"><div class="blk-h"><b>Tous mes abonnements</b><b>${eur0(subsTotal(s))}/mois</b></div>${s.subs.map((r) => subRow(r)).join('') || '<p class="empty">Aucun abonnement.</p>'}
+      <button class="addline" data-a="subNew">${icon('plus', 16)} Ajouter un abonnement</button></div>`;
+}
+function subRow(r) {
+  const when = r.freq === 'hebdo' ? `chaque ${WD[+(r.wday ?? 1)]}` : r.freq === 'annuel' ? `le ${r.day} ${ymLabel(`2000-${pad(r.month || 1)}`, true).split(' ')[0]}` : `le ${r.day}`;
+  return `<button class="line" data-a="subEdit" data-id="${r.id}">${subLogo(r, 36)}<div class="grow"><b class="ell">${esc(r.name)}</b><small>${FREQ[r.freq || 'mensuel']} · ${when}${r.end ? ` · jusqu'au ${dateLabel(r.end)}` : ''}</small></div><b>${eur(+r.amount)}</b></button>`;
+}
+
 function calendarView(s, ym) {
   const [y, m] = ym.split('-').map(Number);
   const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   const n = daysIn(ym);
   const per = {};
   for (const t of txOfMonth(s, ym)) per[+t.date.slice(8)] = (per[+t.date.slice(8)] || 0) + t.amount;
-  const recur = {}; for (const r of s.subs) recur[Math.min(+r.day || 1, n)] = true;
+  const recur = {}; for (const r of s.subs) for (const dd of subDays(r, ym)) recur[dd] = true;
   const tdy = today();
   let cells = '';
   for (let i = 0; i < first; i++) cells += '<span></span>';
@@ -493,7 +531,7 @@ function previsionView(s, ym) {
   const isCur = ym === curYm(); const d = isCur ? +today().slice(8) : n;
   const projected = isCur ? Math.max(plan, (spent / Math.max(1, d)) * n) : spent || plan;
   const goalsM = s.goals.reduce((a, g) => a + (goalCalc(g).done ? 0 : goalCalc(g).monthly), 0);
-  const upcoming = isCur ? s.subs.filter((r) => +r.day > d).sort((a, b) => a.day - b.day) : [];
+  const upcoming = isCur ? s.subs.filter((r) => subDays(r, ym).some((x) => x > d)).sort((a, b) => a.day - b.day) : [];
   const months = Array.from({ length: 6 }, (_, i) => addMonths(curYm(), i));
   const max = Math.max(1, save * 6);
   return `<div class="blk"><div class="blk-h"><b>Fin de mois estimée</b></div>
@@ -539,6 +577,7 @@ function activiteView() {
   for (const t of list.slice(0, 400)) (groups[t.date] = groups[t.date] || []).push(t);
   return `${header('Activité')}<section class="act">
     <div class="actbtns"><button class="btn soft" data-a="addTx" data-k="out">${icon('out', 18)} Dépense</button><button class="btn soft" data-a="addTx" data-k="in">${icon('in', 18)} Revenu</button><button class="btn primary" data-a="import">${icon('upload', 18)} Relevé PDF / CSV</button></div>
+    <button class="subbtn" data-a="subsEdit">${icon('calendar', 20)}<div class="grow"><b>Calendrier des abonnements</b><small>${sp().subs.length} abonnement${sp().subs.length > 1 ? 's' : ''} · ${eur0(subsTotal(sp()))} / mois</small></div>${icon('right', 18)}</button>
     <label class="search">${icon('search', 18)}<input data-in="q" placeholder="Rechercher une opération" value="${esc(ui.q)}"></label>
     ${s.accounts.length ? `<div class="chips"><button class="chip ${ui.acc === 'all' ? 'on' : ''}" data-a="accF" data-id="all">Tous</button>${s.accounts.map((a) => `<button class="chip ${ui.acc === a.id ? 'on' : ''}" data-a="accF" data-id="${a.id}">${esc(a.bank)}</button>`).join('')}</div>` : ''}
     ${Object.keys(groups).length ? Object.entries(groups).map(([d, ts]) => `<div class="dgrp"><small>${dateLabel(d)}</small>${ts.map(txLine).join('')}</div>`).join('') : `<div class="card center">${icon('file', 36, 1.6)}<p>Aucune opération pour l'instant.<br>Ajoute une dépense ou importe un relevé de compte.</p></div>`}
@@ -596,9 +635,20 @@ function modalView() {
     body = `<h2>${catIcon(m.c, 34)} Budget ${CATS[m.c].n}</h2><label class="bigin"><input data-in="m" data-f="v" inputmode="decimal" value="${esc(m.d.v)}" autofocus><span>€</span></label><p class="hint">Par mois</p>
       <div class="mact"><button class="btn primary grow" data-a="saveBudget">Enregistrer</button></div>`;
   } else if (m.t === 'subs') {
-    body = `<h2>Abonnements</h2>${s.subs.map((r) => `<div class="subrow"><span class="ell">${esc(r.name)}</span><input data-in="subAmt" data-id="${r.id}" inputmode="decimal" value="${esc(r.amount)}"><span>€ le</span><input type="number" min="1" max="31" data-in="subDay" data-id="${r.id}" value="${esc(r.day)}"><button class="ib sm" data-a="delSub" data-id="${r.id}">${icon('trash', 16)}</button></div>`).join('') || '<p class="empty">Aucun abonnement.</p>'}
-      <div class="two"><input class="inp" data-in="m" data-f="name" placeholder="Nouvel abonnement" value="${esc(m.d.name)}"><input class="inp" data-in="m" data-f="amount" inputmode="decimal" placeholder="€ / mois" value="${esc(m.d.amount)}"></div>
-      <div class="mact"><button class="btn soft grow" data-a="addSub">${icon('plus', 16)} Ajouter</button><button class="btn primary grow" data-a="close">Terminé</button></div>`;
+    body = subsCalView(s);
+  } else if (m.t === 'subEdit') {
+    const d = m.d;
+    body = `<h2>${m.id ? "Modifier l'abonnement" : 'Nouvel abonnement'}</h2>
+      <div class="catprev">${subLogo({ name: d.name || '?', color: d.color, icon: d.icon }, 60)}<b>${esc(d.name || 'Abonnement')}</b></div>
+      <label class="fld"><span>Nom</span><input data-in="m" data-f="name" maxlength="40" value="${esc(d.name)}" placeholder="Ex : Netflix"></label>
+      <label class="bigin sm"><input data-in="m" data-f="amount" inputmode="decimal" value="${esc(d.amount)}" placeholder="0"><span>€</span></label>
+      <label class="fld"><span>Fréquence</span><select data-in="m" data-f="freq">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${d.freq === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <div class="two">${d.freq === 'hebdo' ? `<label class="fld"><span>Jour de la semaine</span><select data-in="m" data-f="wday">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<option value="${w}" ${+d.wday === w ? 'selected' : ''}>${WD[w]}</option>`).join('')}</select></label>` : `<label class="fld"><span>Jour du prélèvement</span><input type="number" min="1" max="31" data-in="m" data-f="day" value="${esc(d.day)}"></label>`}
+        ${d.freq === 'annuel' || d.freq === 'trimestriel' ? `<label class="fld"><span>${d.freq === 'annuel' ? 'Mois' : '1er mois'}</span><select data-in="m" data-f="month">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${+d.month === i + 1 ? 'selected' : ''}>${ymLabel(`2000-${pad(i + 1)}`, true).split(' ')[0]}</option>`).join('')}</select></label>` : `<label class="fld"><span>Compte</span><select data-in="m" data-f="accountId"><option value="">— Aucun —</option>${s.accounts.map((a) => `<option value="${a.id}" ${d.accountId === a.id ? 'selected' : ''}>${esc(a.bank)}</option>`).join('')}</select></label>`}</div>
+      <div class="two"><label class="fld"><span>Début (facultatif)</span><input type="date" data-in="m" data-f="start" value="${esc(d.start || '')}"></label><label class="fld"><span>Fin d'engagement</span><input type="date" data-in="m" data-f="end" value="${esc(d.end || '')}"></label></div>
+      <div class="fld"><span>Couleur</span></div><div class="colors">${COLORS.map((c) => `<button class="col ${d.color === c ? 'on' : ''}" style="background:${c}" data-a="mSetRaw" data-f="color" data-v="${c}"></button>`).join('')}</div>
+      <div class="fld"><span>Pictogramme (facultatif)</span></div><div class="icons sm">${PICKER.map((n) => `<button class="pic ${d.icon === n ? 'on' : ''}" style="--c:${d.color || '#6A5ACD'}" data-a="mSetRaw" data-f="icon" data-v="${n}">${icon(n, 20)}</button>`).join('')}</div>
+      <div class="mact">${m.id ? `<button class="btn danger" data-a="subDel">${icon('trash', 18)}</button>` : ''}<button class="btn soft" data-a="subBack">Retour</button><button class="btn primary grow" data-a="subSave">Enregistrer</button></div>`;
   } else if (m.t === 'allBudgets') {
     body = `<h2>Mes budgets mensuels</h2>${SPACE_CATS[s.kind].map((c) => `<label class="subrow">${catIcon(c, 30)}<span class="ell">${CATS[c].n}</span><input data-in="bud" data-c="${c}" inputmode="decimal" value="${esc(s.budgets[c] || '')}" placeholder="0"><span>€</span></label>`).join('')}
       <button class="addline" data-a="subsEdit">${icon('tv', 16)} Gérer les abonnements (${eur0(subsTotal(s))})</button>
@@ -755,7 +805,18 @@ const A = {
   editBudget: (e) => { const c = e.dataset.c; if (!SPACE_CATS[sp().kind].includes(c)) return; openM('budget', { v: sp().budgets[c] || '' }, { c }); },
   saveBudget: () => { sp().budgets[ui.modal.c] = num(ui.modal.d.v); ui.modal = null; commit(); },
   editAllBudgets: () => openM('allBudgets'),
-  subsEdit: () => openM('subs', { name: '', amount: '' }),
+  subsEdit: () => { ui.subDay = null; openM('subs', {}); },
+  subMonth: (e) => { ui.subYm = addMonths(ui.subYm, +e.dataset.d); ui.subDay = null; render(); },
+  subDaySel: (e) => { ui.subDay = +e.dataset.d === ui.subDay ? null : +e.dataset.d; render(); },
+  subNew: () => openM('subEdit', { name: '', amount: '', freq: 'mensuel', day: +today().slice(8), wday: 1, month: +today().slice(5, 7), accountId: sp().accounts[0]?.id || '', start: '', end: '', color: '', icon: '' }),
+  subEdit: (e) => { const r = sp().subs.find((x) => x.id === e.dataset.id); openM('subEdit', { freq: 'mensuel', wday: 1, month: 1, start: '', end: '', color: '', icon: '', accountId: '', ...r, amount: String(r.amount).replace('.', ',') }, { id: r.id }); },
+  mSetRaw: (e) => { ui.modal.d[e.dataset.f] = ui.modal.d[e.dataset.f] === e.dataset.v && e.dataset.f === 'icon' ? '' : e.dataset.v; render(); },
+  subBack: () => openM('subs', {}),
+  subSave: () => { const m = ui.modal, d = m.d, s = sp(); if (!d.name.trim() || !num(d.amount)) return toast('Nom et montant');
+    const r = { name: d.name.trim(), amount: num(d.amount), freq: d.freq, day: Math.min(31, Math.max(1, +d.day || 1)), wday: +d.wday, month: +d.month || 1, accountId: d.accountId || null, start: d.start || '', end: d.end || '', color: d.color || '', icon: d.icon || '' };
+    if (m.id) Object.assign(s.subs.find((x) => x.id === m.id), r); else s.subs.push({ id: uid(), ...r });
+    ui.modal = { t: 'subs', d: {} }; commit(); toast('Abonnement enregistré'); },
+  subDel: () => { const s = sp(); s.subs = s.subs.filter((x) => x.id !== ui.modal.id); ui.modal = { t: 'subs', d: {} }; commit(); },
   addSub: () => { const d = ui.modal.d; if (!d.name || !num(d.amount)) return toast('Nom et montant'); sp().subs.push({ id: uid(), name: d.name.trim(), amount: num(d.amount), day: 5 }); ui.modal.d = { name: '', amount: '' }; commit(); },
   delSub: (e) => { const s = sp(); s.subs = s.subs.filter((x) => x.id !== e.dataset.id); commit(); },
   // import
@@ -779,7 +840,7 @@ const INPUTS = {
   obIncomeDay: (el) => { sp().incomes[0] && (sp().incomes[0].day = +el.value); persist(); },
   obSubAmt: (el) => { const ex = sp().subs.find((x) => x.name === ui.ob.edit); if (ex) ex.amount = num(el.value); persist(); softRender(); },
   obCat: (el) => { const s = sp(); const c = el.dataset.c; const v = num(el.value); s.budgets[c] = s.weekly[c] === 'w' ? Math.round((v * 52) / 12) : v; persist(); softRender(); },
-  m: (el) => { ui.modal.d[el.dataset.f] = el.value; if ((['bank', 'months', 'target', 'saved', 'name', 'balance'].includes(el.dataset.f) && ['acc', 'goal'].includes(ui.modal.t)) || ui.modal.t === 'catEdit') softRender(); },
+  m: (el) => { ui.modal.d[el.dataset.f] = el.value; if ((['bank', 'months', 'target', 'saved', 'name', 'balance'].includes(el.dataset.f) && ['acc', 'goal'].includes(ui.modal.t)) || ui.modal.t === 'catEdit' || (ui.modal.t === 'subEdit' && ['name', 'freq'].includes(el.dataset.f))) softRender(); },
   q: (el) => { ui.q = el.value; softRender(); },
   autolock: (el) => { S.settings.autolock = +el.value; persist(); },
   bud: (el) => { sp().budgets[el.dataset.c] = num(el.value); persist(); },

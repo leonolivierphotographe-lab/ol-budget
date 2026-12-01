@@ -380,3 +380,18 @@ small { color: var(--mute); font-size: 12.5px; }
 .pic { --c: #7c5ce0; aspect-ratio: 1; border-radius: 12px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 10%, white); }
 .pic.on { background: var(--c); color: #fff; box-shadow: 0 6px 12px -6px var(--c); }
 .fld input:disabled { opacity: .6; }
+
+/* calendrier abonnements */
+.subbtn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 12px; padding: 14px 16px; border-radius: 18px; background: linear-gradient(135deg, #efe7ff, #fff); box-shadow: var(--sh); color: var(--pri); }
+.subbtn > div { display: grid; color: var(--ink); }
+.slogo { display: inline-grid; place-items: center; flex: none; border-radius: 30%; color: #fff; font-weight: 900; box-shadow: 0 4px 8px -4px rgba(0, 0, 0, .4); overflow: hidden; }
+.scal .sday { aspect-ratio: .7; border-radius: 12px; display: grid; align-content: start; justify-items: center; gap: 2px; padding: 5px 1px; background: #f7f3ea; font-weight: 800; font-size: 13px; }
+.scal .sday.past { opacity: .55; }
+.scal .sday.has { background: #f1ebff; }
+.scal .sday.tdy { box-shadow: 0 0 0 2px var(--pri) inset; }
+.scal .sday.sel { background: var(--pri); color: #fff; }
+.scal .sday.sel em { color: #fff; }
+.scal .sl { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; }
+.scal .sl i { font-style: normal; font-size: 9px; font-weight: 900; color: var(--pri); }
+.scal .sday em { font-style: normal; font-size: 9px; font-weight: 900; color: var(--red); }
+.icons.sm { max-height: 170px; }

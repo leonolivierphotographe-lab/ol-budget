@@ -103,7 +103,7 @@ export function newRoot() {
 }
 
 export const incomeTotal = (sp) => sp.incomes.reduce((a, b) => a + (+b.amount || 0), 0);
-export const subsTotal = (sp) => sp.subs.reduce((a, b) => a + (+b.amount || 0), 0);
+export const subsTotal = (sp) => sp.subs.filter((b) => !b.end || b.end >= today()).reduce((a, b) => a + subMonthly(b), 0);
 export const plannedByCat = (sp) => {
   const o = {};
   for (const c of SPACE_CATS[sp.kind]) if (+sp.budgets[c]) o[c] = +sp.budgets[c];
@@ -122,6 +122,26 @@ export const realIncome = (sp, ym) => txOfMonth(sp, ym).filter((t) => t.amount >
 export const realExpense = (sp, ym) => txOfMonth(sp, ym).filter((t) => t.amount < 0).reduce((a, t) => a - t.amount, 0);
 
 // génère automatiquement les revenus / abonnements récurrents
+// Jours de prélèvement d'un abonnement dans un mois (mensuel, hebdo, trimestriel, annuel, fin d'engagement)
+export function subDays(r, ym) {
+  const last = daysIn(ym);
+  if (r.start && ym < r.start.slice(0, 7)) return [];
+  if (r.end && ym > r.end.slice(0, 7)) return [];
+  const freq = r.freq || 'mensuel';
+  let days = [];
+  if (freq === 'hebdo') {
+    const [y, m] = ym.split('-').map(Number); const wd = +(r.wday ?? 1);
+    for (let dd = 1; dd <= last; dd++) if (new Date(y, m - 1, dd).getDay() === wd) days.push(dd);
+  } else {
+    const mo = +ym.slice(5, 7); const ref = +(r.month || 1);
+    if (freq === 'annuel' && mo !== ref) return [];
+    if (freq === 'trimestriel' && ((mo - ref) % 3 + 3) % 3 !== 0) return [];
+    days = [Math.min(+r.day || 1, last)];
+  }
+  return days.filter((dd) => (!r.start || `${ym}-${pad(dd)}` >= r.start) && (!r.end || `${ym}-${pad(dd)}` <= r.end));
+}
+export const subMonthly = (r) => { const a = +r.amount || 0; return { hebdo: (a * 52) / 12, trimestriel: a / 3, annuel: a / 12 }[r.freq] ?? a; };
+
 export function applyRecurring(sp) {
   if (!sp.onboarded) return false;
   const done = new Set(sp.recDone);
@@ -131,13 +151,12 @@ export function applyRecurring(sp) {
   while (monthsBetween(ym, cym) >= 0) {
     const last = daysIn(ym);
     const items = [
-      ...sp.incomes.map((r) => ({ r, sign: 1, cat: 'revenu' })),
-      ...sp.subs.map((r) => ({ r, sign: -1, cat: 'abonnements' })),
+      ...sp.incomes.map((r) => ({ r, sign: 1, cat: 'revenu', days: [Math.min(+r.day || 1, last)] })),
+      ...sp.subs.map((r) => ({ r, sign: -1, cat: 'abonnements', days: subDays(r, ym) })),
     ];
-    for (const { r, sign, cat } of items) {
-      const day = Math.min(+r.day || 1, last);
+    for (const { r, sign, cat, days } of items) for (const day of days) {
       if (ym === cym && day > dayNow) continue;
-      const key = `${r.id}-${ym}`;
+      const key = days.length > 1 ? `${r.id}-${ym}-${day}` : `${r.id}-${ym}`;
       if (done.has(key)) continue;
       done.add(key);
       sp.tx.push({ id: uid(), date: `${ym}-${pad(day)}`, label: r.name, amount: sign * Math.abs(+r.amount || 0), cat, accountId: r.accountId || sp.accounts[0]?.id || null, rec: true });
