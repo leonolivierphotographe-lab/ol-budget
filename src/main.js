@@ -11,7 +11,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.7.0';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -31,7 +31,7 @@ function syncCats() {
 let S = null; // données déchiffrées
 const ui = {
   screen: V.hasVault() ? 'unlock' : 'create', pin: '', pin1: '', msg: '',
-  tab: 'patrimoine', subYm: curYm(), subDay: null, sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
+  tab: 'accueil', subYm: curYm(), subDay: null, sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
   hide: false, q: '', acc: 'all', calDay: null,
 };
 
@@ -166,7 +166,7 @@ async function pinKey(k) {
     for (const k of Object.keys(S.spaces)) ch = applyRecurring(S.spaces[k]) || ch;
     if (ch) persist();
     syncCats();
-    ui.screen = 'app'; ui.tab = 'patrimoine'; ui.ym = curYm();
+    ui.screen = 'app'; ui.tab = 'accueil'; ui.ym = curYm();
     if (S.settings.notif === undefined) { askNotifPermission().then((ok) => { S.settings.notif = ok; persist(); scheduleNotifs(); }); } else scheduleNotifs();
     render();
   }
@@ -245,11 +245,87 @@ function header(title) {
       <button class="${S.current === 'perso' ? 'on' : ''}" data-a="space" data-s="perso">${icon('user', 15)} Perso</button>
       <button class="${S.current === 'pro' ? 'on' : ''}" data-a="space" data-s="pro">${icon('pro', 15)} Pro</button></div>
     <div class="top-r"><button class="ib" data-a="settings" aria-label="Réglages">${icon('settings', 20)}</button><button class="ib" data-a="lock" aria-label="Verrouiller">${icon('lock', 20)}</button></div></header>
+    ${topMenu()}
     ${title ? `<h1 class="ttl">${title}</h1>` : ''}`;
+}
+const MENU = [
+  ['accueil', 'dash', 'Récap', '#5b3fc4'], ['patrimoine', 'wallet', 'Patrimoine', '#3B6FD8'], ['calendrier', 'calendar', 'Calendrier', '#7c5ce0'],
+  ['budget', 'pie', 'Budget', '#2E7D4F'], ['synthese', 'bars', 'Synthèse', '#C9A227'], ['synthese#recap', 'file', 'Récap mois/année', '#E58A2B'],
+  ['synthese#interets', 'percent', 'Intérêts', '#C2185B'], ['calendrier#abos', 'tv', 'Abonnements', '#6A5ACD'], ['budget#revenus', 'in', 'Revenus', '#2E9D6A'],
+  ['objectifs', 'target', 'Objectifs', '#D9534F'], ['activite', 'activity', 'Activité', '#1FA5B8'], ['import', 'upload', 'Importer', '#455A64'],
+];
+function topMenu() {
+  return `<div class="tmenu">${MENU.map(([k, i, n, c]) => { const on = k === ui.tab; return `<button class="tm ${on ? 'on' : ''}" style="--c:${c}" data-a="go" data-t="${k}">${icon(i, 16)}<span>${n}</span></button>`; }).join('')}</div>`;
+}
+// Camembert des revenus : le cercle = tes revenus, découpé en dépenses + ce qu'il te reste
+function revenuePie(s, key, size = 230) {
+  const list = s.tx.filter((t) => t.date.startsWith(key));
+  let inc = list.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0);
+  const prevu = !inc && key.length === 7; if (prevu) inc = incomeOfMonth(s, key);
+  const by = {}; for (const t of list) if (t.amount < 0) by[t.cat] = (by[t.cat] || 0) - t.amount;
+  const out = Object.values(by).reduce((a, b) => a + b, 0);
+  if (inc > out) by.reste = inc - out;
+  const head = `<div class="rv-head"><div><small>Revenus${prevu ? ' prévus' : ''}</small><b class="pos">${eur(inc)}</b></div><div><small>Dépensé</small><b class="neg">${eur(out)}</b></div><div><small>${inc >= out ? 'Il te reste' : 'Dépassement'}</small><b class="${inc >= out ? 'pos' : 'neg'}">${eur(Math.abs(inc - out))}</b></div></div>`;
+  if (!inc && !out) return head + '<p class="empty center-t">Aucun revenu ni dépense sur cette période.</p>';
+  return head + pieChart(s, key, size, by, 'Total') + (inc < out ? `<p class="tipx">${icon('bulb', 16)} Tu as dépensé ${eur(out - inc)} de plus que tes revenus sur cette période.</p>` : '');
+}
+// Mini calendrier visible directement sur l'accueil
+function homeCal(s) {
+  const ym = curYm(), n = daysIn(ym), [y, m] = ym.split('-').map(Number);
+  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, tdy = today();
+  const per = {}, inc = {};
+  for (const r of s.subs) for (const d of subDays(r, ym)) (per[d] = per[d] || []).push(r);
+  for (const r of s.incomes) for (const d of incDaysM(r, ym)) (inc[d] = inc[d] || []).push(r);
+  let cells = '';
+  for (let i = 0; i < first; i++) cells += '<span></span>';
+  for (let d = 1; d <= n; d++) {
+    const l = per[d] || [], il = inc[d] || [], iso = `${ym}-${pad(d)}`;
+    cells += `<button class="hd ${iso === tdy ? 'tdy' : ''} ${iso < tdy ? 'past' : ''}" data-a="homeDay" data-d="${d}"><span>${d}</span><i>${il.length ? '<u class="g"></u>' : ''}${l.slice(0, 2).map((r) => `<u style="background:${subColor(r)}"></u>`).join('')}</i>${l.length ? `<em>-${eur0(l.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : il.length ? `<em class="pos">+${eur0(il.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}</button>`;
+  }
+  return `<div class="blk hcal"><div class="blk-h"><b>${icon('calendar', 18)} ${ymLabel(ym, true).replace(/^./, (c) => c.toUpperCase())}</b><button class="chip" data-a="go" data-t="calendrier">Ouvrir</button></div>
+    <div class="cal-h">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div><div class="hgrid">${cells}</div>
+    <p class="hint legend"><span class="lgd in"></span> revenu <span class="lgd sub"></span> prélèvement · touche un jour pour le détail</p></div>`;
+}
+
+function accueilView() {
+  const s = sp(), ym = curYm();
+  const total = s.accounts.reduce((t, a) => t + accBalance(s, a), 0);
+  const inM = realIncome(s, ym), outM = realExpense(s, ym), rest = inM - outM;
+  const tdy = today(); const up = [];
+  for (let k = 0; k < 2; k++) { const mm = addMonths(ym, k); for (const r of s.subs) for (const d of subDays(r, mm)) { const iso = `${mm}-${pad(d)}`; if (iso >= tdy) up.push({ r, iso }); } }
+  up.sort((a, b) => a.iso.localeCompare(b.iso));
+  const it = s.tx.filter((t) => t.cat === 'interets' && t.date.startsWith(ym.slice(0, 4)));
+  const itNet = it.reduce((a, t) => a + t.amount, 0);
+  const goalsM = s.goals.reduce((a, g) => a + (goalCalc(g).done ? 0 : goalCalc(g).monthly), 0);
+  const tile = (k, i, n, c, val) => `<button class="tile" style="--c:${c}" data-a="go" data-t="${k}"><span class="ti">${icon(i, 22)}</span><b>${n}</b>${val ? `<small>${val}</small>` : ''}</button>`;
+  return `${header('Récap')}<section class="home">
+    ${alertsHtml(s)}
+    <div class="hero"><div><small>Total patrimoine</small><b>${ui.hide ? '•••• €' : eur(total)}</b></div><button class="ib glassb" data-a="hide">${icon(ui.hide ? 'eye' : 'eyeoff', 18)}</button>
+      <div class="hero-row"><div><small>Entrées ${ymLabel(ym)}</small><b>+${eur0(inM)}</b></div><div><small>Sorties</small><b>−${eur0(outM)}</b></div><div><small>Il te reste</small><b class="${rest < 0 ? 'badt' : ''}">${eur0(rest)}</b></div></div></div>
+    ${homeCal(s)}
+    <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Où partent tes revenus</b><button class="chip" data-a="go" data-t="synthese">Synthèse</button></div>${revenuePie(s, ym, 210)}</div>
+    <div class="tiles">
+      ${tile('patrimoine', 'wallet', 'Patrimoine', '#3B6FD8', `${s.accounts.length} carte${s.accounts.length > 1 ? 's' : ''}`)}
+      ${tile('calendrier', 'calendar', 'Calendrier', '#7c5ce0', up[0] ? `Prochain : ${dateLabel(up[0].iso).replace(/ \d{4}$/, '')}` : '')}
+      ${tile('budget', 'pie', 'Budget', '#2E7D4F', ymLabel(ym))}
+      ${tile('synthese', 'bars', 'Synthèse', '#C9A227', 'Graphiques')}
+      ${tile('synthese#recap', 'file', 'Récap', '#E58A2B', 'Mois / année')}
+      ${tile('synthese#interets', 'percent', 'Intérêts', '#C2185B', `${itNet >= 0 ? '+' : ''}${eur0(itNet)} en ${ym.slice(0, 4)}`)}
+      ${tile('calendrier#abos', 'tv', 'Abonnements', '#6A5ACD', `${eur0(subsTotal(s))} / mois`)}
+      ${tile('budget#revenus', 'in', 'Revenus', '#2E9D6A', `${eur0(incomeOfMonth(s, ym))} prévus`)}
+      ${tile('objectifs', 'target', 'Objectifs', '#D9534F', s.goals.length ? `${eur0(goalsM)} / mois` : 'Créer')}
+      ${tile('activite', 'activity', 'Activité', '#1FA5B8', `${txOfMonth(s, ym).length} opérations`)}
+      ${tile('import', 'upload', 'Importer', '#455A64', 'Relevé PDF / CSV')}
+      ${tile('settings', 'settings', 'Réglages', '#795548', 'PIN, alertes…')}
+    </div>
+    <div class="blk"><div class="blk-h"><b>${icon('clock', 18)} Prochains prélèvements</b><button class="chip" data-a="go" data-t="calendrier">Voir tout</button></div>
+      ${up.slice(0, 4).map(({ r, iso }) => `<button class="line" data-a="go" data-t="calendrier">${subLogo(r, 34)}<div class="grow"><b class="ell">${esc(r.name)}</b><small>${dateLabel(iso)}</small></div><b>${eur(+r.amount)}</b></button>`).join('') || '<p class="empty">Aucun prélèvement à venir.</p>'}</div>
+    ${s.goals.length ? `<div class="blk"><div class="blk-h"><b>${icon('target', 18)} Objectifs</b></div>${s.goals.map((g) => { const k = goalCalc(g); return `<div class="hb"><span class="ci" style="--c:#C9A227">${icon('target', 16)}</span><div class="grow"><div class="lh"><b class="ell">${esc(g.name)}</b><b>${k.pct} %</b></div><div class="pbar"><span style="width:${k.pct}%;background:#d9a520"></span></div><small>${eur0(g.saved)} sur ${eur0(g.target)}</small></div></div>`; }).join('')}</div>` : ''}
+  </section>`;
 }
 
 function nav() {
-  const t = [['patrimoine', 'wallet', 'Patrimoine'], ['budget', 'pie', 'Budget'], ['calendrier', 'calendar', 'Calendrier'], ['add', 'plus', ''], ['synthese', 'bars', 'Synthèse'], ['objectifs', 'target', 'Objectifs'], ['activite', 'activity', 'Activité']];
+  const t = [['accueil', 'dash', 'Récap'], ['budget', 'pie', 'Budget'], ['calendrier', 'calendar', 'Calendrier'], ['add', 'plus', ''], ['synthese', 'bars', 'Synthèse'], ['objectifs', 'target', 'Objectifs'], ['activite', 'activity', 'Activité']];
   return `<nav class="nav">${t.map(([k, i, n]) => k === 'add' ? `<button class="fab" data-a="addTx" aria-label="Ajouter">${icon('plus', 28, 2.4)}</button>` : `<button class="${ui.tab === k ? 'on' : ''}" data-a="tab" data-t="${k}">${icon(i, 22)}<span>${n}</span></button>`).join('')}</nav>`;
 }
 
@@ -312,7 +388,7 @@ function budgetMain(s, ym) {
     <div class="split"><div><small>Dépenses (${dpct} %)</small><b class="neg">${eur0(dep)}</b></div><div class="r"><small>Épargne (${pct} %)</small><b class="pos">${eur0(ep)}</b></div></div>
     <div class="bar2"><span style="width:${Math.min(100, Math.max(0, dpct))}%"></span></div>
 
-    <div class="blk"><div class="blk-h"><b>Revenus</b><b>${eur0(incomeOfMonth(s, ym))}</b></div>
+    <div class="blk" id="revenus"><div class="blk-h"><b>Revenus</b><b>${eur0(incomeOfMonth(s, ym))}</b></div>
       ${(() => { const ri = realIncome(s, ym) || incomeOfMonth(s, ym), rd = realExpense(s, ym), rr = ri - rd; return `<div class="reste in-blk ${rr < 0 ? 'bad' : ''}"><div><small>Il te reste</small><b>${eur(rr)}</b></div><div class="reste-calc">${eur0(ri)} de revenus<br>− ${eur0(rd)} de dépenses</div></div><div class="pbar big"><span style="width:${ri ? Math.min(100, Math.max(0, (rr / ri) * 100)) : 0}%;background:${rr < 0 ? '#D9534F' : '#2E7D4F'}"></span></div>`; })()}
       <small class="subh">${icon('reset', 13)} Revenus récurrents</small>
       ${s.incomes.filter((r) => r.kind !== 'ponct').map(incRow).join('') || '<p class="empty">Aucun.</p>'}
@@ -455,17 +531,18 @@ function syntheseView() {
       <div class="kc net ${T.net < 0 ? 'bad' : ''}"><span>${icon('wallet', 18)}</span><small>Il reste</small><b>${eur0(T.net)}</b></div>
       <div class="kc rate"><span>${icon('piggy', 18)}</span><small>Taux d'épargne</small><b>${rate} %</b></div>
     </div>
+    <div class="blk" id="repartition"><div class="blk-h"><b>${icon('pie', 18)} Répartition de tes revenus</b></div><p class="hint">Le cercle entier = tes revenus. Chaque part = une dépense, en gris-bleu ce qu'il te reste.</p>${revenuePie(s, P.key, 240)}</div>
     <div class="blk"><div class="blk-h"><b>${icon('bars', 18)} Entrées et sorties</b><small>${ui.sPer === 'annee' ? y : '6 derniers mois'}</small></div>${barsChart(sd)}</div>
     <div class="blk"><div class="blk-h"><b>${icon('line', 18)} Évolution de ton épargne</b><small>cumulée</small></div>${lineChart(line)}</div>
     <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Dépenses par catégorie</b></div>${pieChart(s, P.key, 210, T.by)}</div>
     <div class="blk"><div class="blk-h"><b>${icon('trophy', 18)} Tes 5 plus grosses dépenses</b></div>${top.length ? hbars(top) : '<p class="empty">Aucune dépense.</p>'}</div>
     ${bankItems.length ? `<div class="blk"><div class="blk-h"><b>${icon('card', 18)} Dépenses par banque</b></div>${hbars(bankItems)}</div>` : ''}
-    <div class="blk int"><div class="blk-h"><b>${icon('percent', 18)} Intérêts bancaires ${y}</b></div>
+    <div class="blk int" id="interets"><div class="blk-h"><b>${icon('percent', 18)} Intérêts bancaires ${y}</b></div>
       <div class="rsum"><div><small>Reçus</small><b class="pos">+${eur(itIn)}</b></div><div><small>Payés</small><b class="neg">−${eur(itOut)}</b></div><div><small>Bilan</small><b class="${itIn - itOut < 0 ? 'neg' : 'pos'}">${eur(itIn - itOut)}</b></div></div>
       ${it.length ? barsChart(itM).replace('Entrées <span', 'Intérêts reçus <span').replace('Sorties</p>', 'Intérêts payés (agios…)</p>') + `<div class="int-list">${it.slice(0, 200).map(txLine).join('')}</div>` : `<p class="empty">Aucun intérêt enregistré en ${y}. Les intérêts de livret (reçus) et les agios / intérêts débiteurs (payés) sont détectés automatiquement à l'import des relevés, ou ajoute-les avec la catégorie « Intérêts bancaires ».</p>`}
       ${(() => { const add = it.filter((t) => t.amount < 0).length; return add && itOut > 0 ? `<p class="tipx">${icon('bulb', 16)} Tu as payé ${eur(itOut)} d'intérêts en ${y}. Éviter le découvert, même quelques jours, supprime ces agios.</p>` : ''; })()}
       <button class="addline" data-a="addInterest">${icon('plus', 16)} Ajouter un intérêt</button></div>
-    <div class="blk"><div class="blk-h"><b>${icon('file', 18)} Récap détaillé ${ui.sPer === 'annee' ? 'par année' : y}</b></div>${recapList(s, y)}</div>
+    <div class="blk" id="recap"><div class="blk-h"><b>${icon('file', 18)} Récap détaillé ${ui.sPer === 'annee' ? 'par année' : y}</b></div>${recapList(s, y)}</div>
   </section>`;
 }
 function recapList(s, y) {
@@ -514,7 +591,7 @@ function subsCalView(s, page) {
     <div class="cal scal"><div class="cal-h">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div><div class="cal-g">${cells}</div></div>
     ${dayList ? `<div class="blk"><div class="blk-h"><b>Le ${ui.subDay} ${ymLabel(ym, true)}</b></div>${(inc[ui.subDay] || []).map(incRow).join('')}${dayList.map((r) => subRow(r)).join('')}${!dayList.length && !(inc[ui.subDay] || []).length ? '<p class="empty">Rien de prévu ce jour-là.</p>' : ''}</div>` : ''}
     <div class="blk"><div class="blk-h"><b>${icon('clock', 18)} Prochains prélèvements</b></div>${upcoming.slice(0, 8).map(({ r, iso }) => { const dt = daysTo(iso); return `<button class="line" data-a="subEdit" data-id="${r.id}">${subLogo(r, 36)}<div class="grow"><b class="ell">${esc(r.name)}</b><small>${dateLabel(iso)} · ${dt === 0 ? "aujourd'hui" : dt === 1 ? 'demain' : `dans ${dt} jours`}</small></div><b>${eur(+r.amount)}</b></button>`; }).join('') || '<p class="empty">Aucun prélèvement prévu.</p>'}</div>
-    <div class="blk"><div class="blk-h"><b>${icon('reset', 18)} Abonnements récurrents</b><b>${eur0(subsTotal(s))}/mois</b></div>${s.subs.filter((r) => !isPonct(r)).sort((a, b) => ((a.end && a.end < today()) - (b.end && b.end < today()))).map((r) => subRow(r)).join('') || '<p class="empty">Aucun abonnement récurrent.</p>'}
+    <div class="blk" id="abos"><div class="blk-h"><b>${icon('reset', 18)} Abonnements récurrents</b><b>${eur0(subsTotal(s))}/mois</b></div>${s.subs.filter((r) => !isPonct(r)).sort((a, b) => ((a.end && a.end < today()) - (b.end && b.end < today()))).map((r) => subRow(r)).join('') || '<p class="empty">Aucun abonnement récurrent.</p>'}
       <button class="addline" data-a="subNew" data-k="rec">${icon('plus', 16)} Ajouter un abonnement récurrent</button></div>
     <div class="blk"><div class="blk-h"><b>${icon('calendar', 18)} Paiements ponctuels</b><b>${eur0(s.subs.filter((r) => isPonct(r) && r.date >= today()).reduce((a, r) => a + (+r.amount || 0), 0))} à venir</b></div>${s.subs.filter(isPonct).sort((a, b) => (a.date || '').localeCompare(b.date || '')).map((r) => subRow(r)).join('') || '<p class="empty">Aucun paiement ponctuel. Ex : assurance annuelle payée une fois, achat prévu, frais d\'inscription…</p>'}
       <button class="addline" data-a="subNew" data-k="ponct">${icon('plus', 16)} Ajouter un paiement ponctuel</button></div>
@@ -826,7 +903,7 @@ function render() {
   if (!s.onboarded) { app.className = 'scr-ob'; app.innerHTML = obView() + modalView(); }
   else {
     app.className = `scr-app tab-${ui.tab}`;
-    const v = { patrimoine: patrimoineView, budget: budgetView, objectifs: objectifsView, activite: activiteView, synthese: syntheseView, calendrier: () => `${header('Calendrier')}<section class="calpage">${alertsHtml(sp())}${subsCalView(sp(), true)}</section>` }[ui.tab]();
+    const v = { accueil: accueilView, patrimoine: patrimoineView, budget: budgetView, objectifs: objectifsView, activite: activiteView, synthese: syntheseView, calendrier: () => `${header('Calendrier')}<section class="calpage">${alertsHtml(sp())}${subsCalView(sp(), true)}</section>` }[ui.tab]();
     app.innerHTML = `<main class="main">${v}</main>${nav()}${modalView()}`;
   }
   const sm = document.querySelector('.sheetm'); if (sm) sm.scrollTop = mScroll;
@@ -842,6 +919,17 @@ const closeM = () => { ui.modal = null; render(); };
 const A = {
   pin: (e) => pinKey(e.dataset.k),
   forgot: () => openConfirm('Code oublié', "Sans le code, les données chiffrées ne peuvent pas être lues. Tu peux tout effacer et recommencer, ou restaurer une sauvegarde après.", 'Tout effacer', () => { V.wipe(); S = null; ui.screen = 'create'; ui.modal = null; render(); }, true),
+  homeDay: (e) => { ui.tab = 'calendrier'; ui.subYm = curYm(); ui.subDay = +e.dataset.d; render(); setTimeout(() => { const el = document.querySelector('.calpage .blk'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 60); },
+  go: (e) => {
+    const [t, anchor] = e.dataset.t.split('#');
+    if (t === 'import') { ui.tab = 'activite'; ui.modal = null; render(); return A.import(); }
+    if (t === 'settings') return A.settings();
+    ui.tab = t; ui.modal = null; ui.rSel = null; if (t === 'budget') ui.bsub = 'budget';
+    render();
+    const el = anchor && document.getElementById(anchor);
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); else window.scrollTo(0, 0);
+    const cur = document.querySelector('.tm.on'); if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' });
+  },
   tab: (e) => { ui.tab = e.dataset.t; ui.modal = null; window.scrollTo(0, 0); render(); },
   space: (e) => { S.current = e.dataset.s; ui.acc = 'all'; ui.ob = { i: 0, edit: null }; commit(); },
   lock: () => doLock(),
@@ -877,7 +965,7 @@ const A = {
   obBack: () => { ui.ob.i = Math.max(0, ui.ob.i - 1); ui.ob.edit = null; render(); },
   obGo: (e) => { if (+e.dataset.i <= ui.ob.i || incomeTotal(sp()) > 0) { ui.ob.i = +e.dataset.i; ui.ob.edit = null; render(); } },
   obNext: () => { if (obSteps()[ui.ob.i] === 'income' && !incomeTotal(sp())) return; ui.ob.i = Math.min(obSteps().length - 1, ui.ob.i + 1); ui.ob.edit = null; persist(); render(); },
-  obFinish: () => { const s = sp(); s.onboarded = true; s.created = curYm(); applyRecurring(s); ui.tab = s.accounts.length ? 'budget' : 'patrimoine'; commit(); toast('Espace prêt ! Ajoute maintenant tes cartes bancaires.'); },
+  obFinish: () => { const s = sp(); s.onboarded = true; s.created = curYm(); applyRecurring(s); ui.tab = 'accueil'; commit(); toast('Espace prêt ! Ajoute maintenant tes cartes bancaires.'); },
   obSub: (e) => { const s = sp(); const n = e.dataset.n; const ex = s.subs.find((x) => x.name === n);
     if (ex && ui.ob.edit === n) { s.subs = s.subs.filter((x) => x !== ex); ui.ob.edit = null; }
     else { if (!ex) s.subs.push({ id: uid(), name: n, amount: '', day: 5 }); ui.ob.edit = n; }
