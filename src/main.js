@@ -11,7 +11,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.7.1';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -31,7 +31,7 @@ function syncCats() {
 let S = null; // données déchiffrées
 const ui = {
   screen: V.hasVault() ? 'unlock' : 'create', pin: '', pin1: '', msg: '',
-  tab: 'accueil', subYm: curYm(), subDay: null, sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
+  tab: 'patrimoine', subYm: curYm(), subDay: null, sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
   hide: false, q: '', acc: 'all', calDay: null,
 };
 
@@ -166,7 +166,7 @@ async function pinKey(k) {
     for (const k of Object.keys(S.spaces)) ch = applyRecurring(S.spaces[k]) || ch;
     if (ch) persist();
     syncCats();
-    ui.screen = 'app'; ui.tab = 'accueil'; ui.ym = curYm();
+    ui.screen = 'app'; ui.tab = 'patrimoine'; ui.ym = curYm();
     if (S.settings.notif === undefined) { askNotifPermission().then((ok) => { S.settings.notif = ok; persist(); scheduleNotifs(); }); } else scheduleNotifs();
     render();
   }
@@ -244,8 +244,7 @@ function header(title) {
   return `<header class="top"><div class="sw">
       <button class="${S.current === 'perso' ? 'on' : ''}" data-a="space" data-s="perso">${icon('user', 15)} Perso</button>
       <button class="${S.current === 'pro' ? 'on' : ''}" data-a="space" data-s="pro">${icon('pro', 15)} Pro</button></div>
-    <div class="top-r"><button class="ib" data-a="settings" aria-label="Réglages">${icon('settings', 20)}</button><button class="ib" data-a="lock" aria-label="Verrouiller">${icon('lock', 20)}</button></div></header>
-    ${topMenu()}
+    <div class="top-r"><button class="recapbtn ${ui.tab === 'accueil' ? 'on' : ''}" data-a="go" data-t="accueil">${icon('dash', 16)} Récap</button><button class="ib" data-a="settings" aria-label="Réglages">${icon('settings', 20)}</button><button class="ib" data-a="lock" aria-label="Verrouiller">${icon('lock', 20)}</button></div></header>
     ${title ? `<h1 class="ttl">${title}</h1>` : ''}`;
 }
 const MENU = [
@@ -325,7 +324,7 @@ function accueilView() {
 }
 
 function nav() {
-  const t = [['accueil', 'dash', 'Récap'], ['budget', 'pie', 'Budget'], ['calendrier', 'calendar', 'Calendrier'], ['add', 'plus', ''], ['synthese', 'bars', 'Synthèse'], ['objectifs', 'target', 'Objectifs'], ['activite', 'activity', 'Activité']];
+  const t = [['patrimoine', 'wallet', 'Patrimoine'], ['budget', 'pie', 'Budget'], ['calendrier', 'calendar', 'Calendrier'], ['add', 'plus', ''], ['synthese', 'bars', 'Synthèse'], ['objectifs', 'target', 'Objectifs'], ['activite', 'activity', 'Activité']];
   return `<nav class="nav">${t.map(([k, i, n]) => k === 'add' ? `<button class="fab" data-a="addTx" aria-label="Ajouter">${icon('plus', 28, 2.4)}</button>` : `<button class="${ui.tab === k ? 'on' : ''}" data-a="tab" data-t="${k}">${icon(i, 22)}<span>${n}</span></button>`).join('')}</nav>`;
 }
 
@@ -531,7 +530,6 @@ function syntheseView() {
       <div class="kc net ${T.net < 0 ? 'bad' : ''}"><span>${icon('wallet', 18)}</span><small>Il reste</small><b>${eur0(T.net)}</b></div>
       <div class="kc rate"><span>${icon('piggy', 18)}</span><small>Taux d'épargne</small><b>${rate} %</b></div>
     </div>
-    <div class="blk" id="repartition"><div class="blk-h"><b>${icon('pie', 18)} Répartition de tes revenus</b></div><p class="hint">Le cercle entier = tes revenus. Chaque part = une dépense, en gris-bleu ce qu'il te reste.</p>${revenuePie(s, P.key, 240)}</div>
     <div class="blk"><div class="blk-h"><b>${icon('bars', 18)} Entrées et sorties</b><small>${ui.sPer === 'annee' ? y : '6 derniers mois'}</small></div>${barsChart(sd)}</div>
     <div class="blk"><div class="blk-h"><b>${icon('line', 18)} Évolution de ton épargne</b><small>cumulée</small></div>${lineChart(line)}</div>
     <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Dépenses par catégorie</b></div>${pieChart(s, P.key, 210, T.by)}</div>
@@ -965,7 +963,7 @@ const A = {
   obBack: () => { ui.ob.i = Math.max(0, ui.ob.i - 1); ui.ob.edit = null; render(); },
   obGo: (e) => { if (+e.dataset.i <= ui.ob.i || incomeTotal(sp()) > 0) { ui.ob.i = +e.dataset.i; ui.ob.edit = null; render(); } },
   obNext: () => { if (obSteps()[ui.ob.i] === 'income' && !incomeTotal(sp())) return; ui.ob.i = Math.min(obSteps().length - 1, ui.ob.i + 1); ui.ob.edit = null; persist(); render(); },
-  obFinish: () => { const s = sp(); s.onboarded = true; s.created = curYm(); applyRecurring(s); ui.tab = 'accueil'; commit(); toast('Espace prêt ! Ajoute maintenant tes cartes bancaires.'); },
+  obFinish: () => { const s = sp(); s.onboarded = true; s.created = curYm(); applyRecurring(s); ui.tab = 'patrimoine'; commit(); toast('Espace prêt ! Ajoute maintenant tes cartes bancaires.'); },
   obSub: (e) => { const s = sp(); const n = e.dataset.n; const ex = s.subs.find((x) => x.name === n);
     if (ex && ui.ob.edit === n) { s.subs = s.subs.filter((x) => x !== ex); ui.ob.edit = null; }
     else { if (!ex) s.subs.push({ id: uid(), name: n, amount: '', day: 5 }); ui.ob.edit = n; }

@@ -1,6 +1,6 @@
 {
   "name": "ol-budget",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "OL Budget — gestion de budget Perso & Pro",
   "main": "electron/main.cjs",
   "scripts": {
