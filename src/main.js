@@ -31,7 +31,7 @@ function syncCats() {
 let S = null; // données déchiffrées
 const ui = {
   screen: V.hasVault() ? 'unlock' : 'create', pin: '', pin1: '', msg: '',
-  tab: 'patrimoine', subYm: curYm(), subDay: null, sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
+  tab: 'patrimoine', subYm: curYm(), subDay: null, sPer: 'mois', sYm: curYm(), sYear: new Date().getFullYear(), ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'reel', modal: null, ob: { i: 0, edit: null },
   hide: false, q: '', acc: 'all', calDay: null,
 };
 
@@ -494,12 +494,16 @@ function subsCalView(s, page) {
   for (const r of s.subs) for (const d of subDays(r, ym)) { (per[d] = per[d] || []).push(r); total += +r.amount || 0; }
   const inc = {}; let incTot = 0; for (const r of s.incomes) for (const d of incDaysM(r, ym)) { (inc[d] = inc[d] || []).push(r); incTot += +r.amount || 0; }
   const tdy = today();
+  const realOut = {}, realIn = {}; let rOut = 0, rIn = 0;
+  for (const t of txOfMonth(s, ym)) { const dd = +t.date.slice(8); if (t.amount < 0) { realOut[dd] = (realOut[dd] || 0) - t.amount; rOut -= t.amount; } else { realIn[dd] = (realIn[dd] || 0) + t.amount; rIn += t.amount; } }
   let cells = '';
   for (let i = 0; i < first; i++) cells += '<span></span>';
   for (let d = 1; d <= n; d++) {
-    const list = per[d] || []; const iso = `${ym}-${pad(d)}`;
-    const il = inc[d] || [];
-    cells += `<button class="sday ${iso === tdy ? 'tdy' : ''} ${iso < tdy ? 'past' : ''} ${ui.subDay === d ? 'sel' : ''} ${list.length ? 'has' : ''} ${il.length ? 'hasin' : ''}" data-a="subDaySel" data-d="${d}"><span class="dn">${d}</span>${il.length ? `<em class="pin">+${eur0(il.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}<div class="sl">${list.slice(0, 3).map((r) => `<span class="${isPonct(r) ? 'pmark' : ''}">${subLogo(r, 16)}</span>`).join('')}${list.length > 3 ? `<i>+${list.length - 3}</i>` : ''}</div>${list.length ? `<em>${eur0(list.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}</button>`;
+    const iso = `${ym}-${pad(d)}`; const past = iso <= tdy;
+    const list = past ? [] : (per[d] || []);
+    const il = past ? [] : (inc[d] || []);
+    const ro = past ? realOut[d] || 0 : 0, ri = past ? realIn[d] || 0 : 0;
+    cells += `<button class="sday ${iso === tdy ? 'tdy' : ''} ${iso < tdy ? 'past' : ''} ${ui.subDay === d ? 'sel' : ''} ${list.length || ro ? 'has' : ''} ${il.length || ri ? 'hasin' : ''}" data-a="subDaySel" data-d="${d}"><span class="dn">${d}</span>${ri ? `<em class="pin">+${eur0(ri)}</em>` : ''}${il.length ? `<em class="pin">+${eur0(il.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}${ro ? `<em>-${eur0(ro)}</em>` : ''}<div class="sl">${list.slice(0, 3).map((r) => `<span class="${isPonct(r) ? 'pmark' : ''}">${subLogo(r, 16)}</span>`).join('')}${list.length > 3 ? `<i>+${list.length - 3}</i>` : ''}</div>${list.length ? `<em>${eur0(list.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}</button>`;
   }
   const upcoming = [];
   for (let k = 0; k < 3; k++) { const mm = addMonths(curYm(), k); for (const r of s.subs) for (const d of subDays(r, mm)) { const iso = `${mm}-${pad(d)}`; if (iso >= tdy) upcoming.push({ r, iso }); } }
@@ -509,10 +513,10 @@ function subsCalView(s, page) {
   const yearTotal = s.subs.reduce((a, r) => a + subMonthly(r) * 12, 0);
   return `${page ? '' : `<h2>${icon('calendar', 22)} Calendrier des abonnements</h2>`}
     <div class="ysel"><button class="ib" data-a="subMonth" data-d="-1">${icon('left', 20)}</button><b>${ymLabel(ym, true).replace(/^./, (c) => c.toUpperCase())}</b><button class="ib" data-a="subMonth" data-d="1">${icon('right', 20)}</button></div>
-    <div class="rsum"><div><small>Prélèvements</small><b class="neg">−${eur(total)}</b></div><div><small>Revenus prévus</small><b class="pos">+${eur(incTot)}</b></div><div><small>Abonnements / an</small><b>${eur0(yearTotal)}</b></div></div>
-    <p class="hint legend"><span class="lgd in"></span> revenu <span class="lgd sub"></span> prélèvement <span class="lgd pon"></span> ponctuel</p>
+    <div class="rsum"><div><small>Dépenses du mois</small><b class="neg">−${eur0(rOut)}</b></div><div><small>Entrées du mois</small><b class="pos">+${eur0(rIn)}</b></div><div><small>Prélèvements à venir</small><b>${eur0([...Object.entries(per)].filter(([dd]) => `${ym}-${pad(dd)}` > tdy).reduce((a, [, l]) => a + l.reduce((b, r) => b + (+r.amount || 0), 0), 0))}</b></div></div><div class="rsum" hidden><div><small>Abonnements / an</small><b>${eur0(yearTotal)}</b></div></div>
+    <p class="hint legend"><span class="lgd in"></span> entrée <span class="lgd out"></span> dépense <span class="lgd sub"></span> prélèvement à venir</p>
     <div class="cal scal"><div class="cal-h">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div><div class="cal-g">${cells}</div></div>
-    ${dayList ? `<div class="blk"><div class="blk-h"><b>Le ${ui.subDay} ${ymLabel(ym, true)}</b></div>${(inc[ui.subDay] || []).map(incRow).join('')}${dayList.map((r) => subRow(r)).join('')}${!dayList.length && !(inc[ui.subDay] || []).length ? '<p class="empty">Rien de prévu ce jour-là.</p>' : ''}</div>` : ''}
+    ${dayList ? `<div class="blk"><div class="blk-h"><b>Le ${ui.subDay} ${ymLabel(ym, true)}</b></div>${txOfMonth(s, ym).filter((t) => +t.date.slice(8) === ui.subDay).map(txLine).join('')}${`${ym}-${pad(ui.subDay)}` > tdy ? (inc[ui.subDay] || []).map(incRow).join('') + dayList.map((r) => subRow(r)).join('') : ''}${!dayList.length && !(inc[ui.subDay] || []).length && !txOfMonth(s, ym).some((t) => +t.date.slice(8) === ui.subDay) ? '<p class="empty">Rien ce jour-là.</p>' : ''}</div>` : ''}
     <div class="blk"><div class="blk-h"><b>${icon('clock', 18)} Prochains prélèvements</b></div>${upcoming.slice(0, 8).map(({ r, iso }) => { const dt = daysTo(iso); return `<button class="line" data-a="subEdit" data-id="${r.id}">${subLogo(r, 36)}<div class="grow"><b class="ell">${esc(r.name)}</b><small>${dateLabel(iso)} · ${dt === 0 ? "aujourd'hui" : dt === 1 ? 'demain' : `dans ${dt} jours`}</small></div><b>${eur(+r.amount)}</b></button>`; }).join('') || '<p class="empty">Aucun prélèvement prévu.</p>'}</div>
     <div class="blk"><div class="blk-h"><b>${icon('reset', 18)} Abonnements récurrents</b><b>${eur0(subsTotal(s))}/mois</b></div>${s.subs.filter((r) => !isPonct(r)).sort((a, b) => ((a.end && a.end < today()) - (b.end && b.end < today()))).map((r) => subRow(r)).join('') || '<p class="empty">Aucun abonnement récurrent.</p>'}
       <button class="addline" data-a="subNew" data-k="rec">${icon('plus', 16)} Ajouter un abonnement récurrent</button></div>
@@ -626,12 +630,16 @@ function homeCal(s) {
   let cells = '';
   for (let i = 0; i < first; i++) cells += '<span></span>';
   for (let d = 1; d <= n; d++) {
-    const l = per[d] || [], il = inc[d] || [], iso = `${ym}-${pad(d)}`;
-    cells += `<button class="hd ${iso === tdy ? 'tdy' : ''} ${iso < tdy ? 'past' : ''}" data-a="homeDay" data-d="${d}"><span>${d}</span><i>${il.length ? '<u class="g"></u>' : ''}${l.slice(0, 2).map((r) => `<u style="background:${subColor(r)}"></u>`).join('')}</i>${l.length ? `<em>-${eur0(l.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : il.length ? `<em class="pos">+${eur0(il.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}</button>`;
+    const iso = `${ym}-${pad(d)}`, past = iso <= tdy;
+    const l = past ? [] : per[d] || [], il = past ? [] : inc[d] || [];
+    const day = past ? s.tx.filter((t) => t.date === iso) : [];
+    const ro = day.filter((t) => t.amount < 0).reduce((a, t) => a - t.amount, 0) + l.reduce((a, r) => a + (+r.amount || 0), 0);
+    const ri = day.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0) + il.reduce((a, r) => a + (+r.amount || 0), 0);
+    cells += `<button class="hd ${iso === tdy ? 'tdy' : ''} ${iso < tdy ? 'past' : ''}" data-a="homeDay" data-d="${d}"><span>${d}</span><i>${ri ? '<u class="g"></u>' : ''}${ro ? '<u class="r"></u>' : ''}</i>${ro ? `<em>-${eur0(ro)}</em>` : ''}${ri ? `<em class="pos">+${eur0(ri)}</em>` : ''}</button>`;
   }
   return `<div class="blk hcal"><div class="blk-h"><b>${icon('calendar', 18)} ${ymLabel(ym, true).replace(/^./, (c) => c.toUpperCase())}</b><button class="chip" data-a="tab" data-t="calendrier">Ouvrir</button></div>
     <div class="cal-h">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div><div class="hgrid">${cells}</div>
-    <p class="hint legend"><span class="lgd in"></span> revenu <span class="lgd sub"></span> prélèvement</p></div>`;
+    <p class="hint legend"><span class="lgd in"></span> entrée <span class="lgd out"></span> dépense (passée ou prévue)</p></div>`;
 }
 function recapTabView() {
   const s = sp(), ym = curYm();
