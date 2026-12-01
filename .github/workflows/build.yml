@@ -53,3 +53,10 @@ jobs:
           path: |
             release/OL-Budget-Setup-*.exe
             release/OL-Budget-Portable-*.exe
+      - name: Déposer les .exe sur la branche builds-windows
+        shell: bash
+        run: |
+          mkdir out && cp release/OL-Budget-Setup-*.exe release/OL-Budget-Portable-*.exe out/
+          cd out && git init -q -b builds-windows && git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git add -A && git commit -qm "Windows ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds-windows
