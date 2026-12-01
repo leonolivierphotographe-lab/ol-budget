@@ -11,7 +11,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -249,7 +249,7 @@ function header(title) {
 }
 
 function nav() {
-  const t = [['patrimoine', 'wallet', 'Patrimoine'], ['budget', 'pie', 'Budget'], ['calendrier', 'calendar', 'Calendrier'], ['add', 'plus', ''], ['synthese', 'bars', 'Synthèse'], ['objectifs', 'target', 'Objectifs'], ['activite', 'activity', 'Activité']];
+  const t = [['recap', 'dash', 'Récap'], ['patrimoine', 'wallet', 'Patrimoine'], ['budget', 'pie', 'Budget'], ['calendrier', 'calendar', 'Calendrier'], ['add', 'plus', ''], ['synthese', 'bars', 'Synthèse'], ['objectifs', 'target', 'Objectifs'], ['activite', 'activity', 'Activité']];
   return `<nav class="nav">${t.map(([k, i, n]) => k === 'add' ? `<button class="fab" data-a="addTx" aria-label="Ajouter">${icon('plus', 28, 2.4)}</button>` : `<button class="${ui.tab === k ? 'on' : ''}" data-a="tab" data-t="${k}">${icon(i, 22)}<span>${n}</span></button>`).join('')}</nav>`;
 }
 
@@ -605,6 +605,52 @@ async function askNotifPermission() {
   return false;
 }
 
+// ===== Onglet Récap (tout en un, condensé) =====
+function revenuePie(s, key, size = 220) {
+  const list = s.tx.filter((t) => t.date.startsWith(key));
+  let inc = list.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0);
+  const prevu = !inc; if (prevu) inc = incomeOfMonth(s, key);
+  const by = {}; for (const t of list) if (t.amount < 0) by[t.cat] = (by[t.cat] || 0) - t.amount;
+  const out = Object.values(by).reduce((a, b) => a + b, 0);
+  if (inc > out) by.reste = inc - out;
+  const head = `<div class="rv-head"><div><small>Revenus${prevu ? ' prévus' : ''}</small><b class="pos">${eur(inc)}</b></div><div><small>Dépensé</small><b class="neg">${eur(out)}</b></div><div><small>${inc >= out ? 'Il te reste' : 'Dépassement'}</small><b class="${inc >= out ? 'pos' : 'neg'}">${eur(Math.abs(inc - out))}</b></div></div>`;
+  if (!inc && !out) return head + '<p class="empty center-t">Aucun revenu ni dépense ce mois-ci.</p>';
+  return head + pieChart(s, key, size, by, 'Total');
+}
+function homeCal(s) {
+  const ym = curYm(), n = daysIn(ym), [y, m] = ym.split('-').map(Number);
+  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, tdy = today();
+  const per = {}, inc = {};
+  for (const r of s.subs) for (const d of subDays(r, ym)) (per[d] = per[d] || []).push(r);
+  for (const r of s.incomes) for (const d of incDaysM(r, ym)) (inc[d] = inc[d] || []).push(r);
+  let cells = '';
+  for (let i = 0; i < first; i++) cells += '<span></span>';
+  for (let d = 1; d <= n; d++) {
+    const l = per[d] || [], il = inc[d] || [], iso = `${ym}-${pad(d)}`;
+    cells += `<button class="hd ${iso === tdy ? 'tdy' : ''} ${iso < tdy ? 'past' : ''}" data-a="homeDay" data-d="${d}"><span>${d}</span><i>${il.length ? '<u class="g"></u>' : ''}${l.slice(0, 2).map((r) => `<u style="background:${subColor(r)}"></u>`).join('')}</i>${l.length ? `<em>-${eur0(l.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : il.length ? `<em class="pos">+${eur0(il.reduce((a, r) => a + (+r.amount || 0), 0))}</em>` : ''}</button>`;
+  }
+  return `<div class="blk hcal"><div class="blk-h"><b>${icon('calendar', 18)} ${ymLabel(ym, true).replace(/^./, (c) => c.toUpperCase())}</b><button class="chip" data-a="tab" data-t="calendrier">Ouvrir</button></div>
+    <div class="cal-h">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div><div class="hgrid">${cells}</div>
+    <p class="hint legend"><span class="lgd in"></span> revenu <span class="lgd sub"></span> prélèvement</p></div>`;
+}
+function recapTabView() {
+  const s = sp(), ym = curYm();
+  const total = s.accounts.reduce((t, a) => t + accBalance(s, a), 0);
+  const inM = realIncome(s, ym), outM = realExpense(s, ym), rest = inM - outM;
+  const tdy = today(); const up = [];
+  for (let k = 0; k < 2; k++) { const mm = addMonths(ym, k); for (const r of s.subs) for (const d of subDays(r, mm)) { const iso = `${mm}-${pad(d)}`; if (iso >= tdy) up.push({ r, iso }); } }
+  up.sort((a, b) => a.iso.localeCompare(b.iso));
+  return `${header('Récap')}<section class="home">
+    ${alertsHtml(s)}
+    <div class="hero"><div><small>Total patrimoine</small><b>${ui.hide ? '•••• €' : eur(total)}</b></div><button class="ib glassb" data-a="hide">${icon(ui.hide ? 'eye' : 'eyeoff', 18)}</button>
+      <div class="hero-row"><div><small>Entrées</small><b>+${eur0(inM)}</b></div><div><small>Sorties</small><b>−${eur0(outM)}</b></div><div><small>Il te reste</small><b class="${rest < 0 ? 'badt' : ''}">${eur0(rest)}</b></div></div></div>
+    ${homeCal(s)}
+    <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Où partent tes revenus</b></div><p class="hint">Le cercle entier = tes revenus du mois.</p>${revenuePie(s, ym, 210)}</div>
+    <div class="blk"><div class="blk-h"><b>${icon('clock', 18)} Prochains prélèvements</b><button class="chip" data-a="tab" data-t="calendrier">Voir tout</button></div>
+      ${up.slice(0, 4).map(({ r, iso }) => `<div class="line">${subLogo(r, 34)}<div class="grow"><b class="ell">${esc(r.name)}</b><small>${dateLabel(iso)}</small></div><b>${eur(+r.amount)}</b></div>`).join('') || '<p class="empty">Aucun prélèvement à venir.</p>'}</div>
+  </section>`;
+}
+
 function subRow(r) {
   if (isPonct(r)) return `<button class="line" data-a="subEdit" data-id="${r.id}">${subLogo(r, 36)}<div class="grow"><b class="ell">${esc(r.name)}</b><small><span class="tag p">Ponctuel</span> le ${r.date ? dateLabel(r.date) : '—'}${r.date && r.date < today() ? ' · passé' : ''}</small></div><b>${eur(+r.amount)}</b></button>`;
   const when = r.freq === 'hebdo' ? `chaque ${WD[+(r.wday ?? 1)]}` : r.freq === 'annuel' ? `le ${r.day} ${ymLabel(`2000-${pad(r.month || 1)}`, true).split(' ')[0]}` : `le ${r.day}`;
@@ -826,7 +872,7 @@ function render() {
   if (!s.onboarded) { app.className = 'scr-ob'; app.innerHTML = obView() + modalView(); }
   else {
     app.className = `scr-app tab-${ui.tab}`;
-    const v = { patrimoine: patrimoineView, budget: budgetView, objectifs: objectifsView, activite: activiteView, synthese: syntheseView, calendrier: () => `${header('Calendrier')}<section class="calpage">${alertsHtml(sp())}${subsCalView(sp(), true)}</section>` }[ui.tab]();
+    const v = { recap: recapTabView, patrimoine: patrimoineView, budget: budgetView, objectifs: objectifsView, activite: activiteView, synthese: syntheseView, calendrier: () => `${header('Calendrier')}<section class="calpage">${alertsHtml(sp())}${subsCalView(sp(), true)}</section>` }[ui.tab]();
     app.innerHTML = `<main class="main">${v}</main>${nav()}${modalView()}`;
   }
   const sm = document.querySelector('.sheetm'); if (sm) sm.scrollTop = mScroll;
@@ -842,6 +888,7 @@ const closeM = () => { ui.modal = null; render(); };
 const A = {
   pin: (e) => pinKey(e.dataset.k),
   forgot: () => openConfirm('Code oublié', "Sans le code, les données chiffrées ne peuvent pas être lues. Tu peux tout effacer et recommencer, ou restaurer une sauvegarde après.", 'Tout effacer', () => { V.wipe(); S = null; ui.screen = 'create'; ui.modal = null; render(); }, true),
+  homeDay: (e) => { ui.tab = 'calendrier'; ui.subYm = curYm(); ui.subDay = +e.dataset.d; render(); setTimeout(() => { const el = document.querySelector('.calpage .blk'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 60); },
   tab: (e) => { ui.tab = e.dataset.t; ui.modal = null; window.scrollTo(0, 0); render(); },
   space: (e) => { S.current = e.dataset.s; ui.acc = 'all'; ui.ob = { i: 0, edit: null }; commit(); },
   lock: () => doLock(),

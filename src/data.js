@@ -16,6 +16,7 @@ export const CATS = {
   assurances: { n: 'Assurances', i: 'shield', c: '#1FA5B8' },
   autres: { n: 'Autres', i: 'box', c: '#A0897A' },
   revenu: { n: 'Revenu', i: 'in', c: '#2E7D4F' },
+  reste: { n: 'Il te reste', i: 'piggy', c: '#8E9AAB' },
 };
 
 export const SPACE_CATS = {
