@@ -62,6 +62,17 @@ export async function changePin(newPin, data) {
 
 export const lock = () => { session = null; };
 export const exportVault = () => localStorage.getItem(KEY);
+// garde les données actuelles de côté (jamais effacées) avant d'en charger d'autres
+export function keepAside() {
+  const cur = localStorage.getItem(KEY);
+  if (cur) localStorage.setItem('olb.prev.' + Date.now(), cur);
+}
+export const prevKeys = () => Object.keys(localStorage).filter((k) => k.startsWith('olb.prev.')).sort();
+export function swapPrev() {
+  const ks = prevKeys(); if (!ks.length) return false;
+  const last = ks[ks.length - 1]; const old = localStorage.getItem(last);
+  keepAside(); localStorage.setItem(KEY, old); localStorage.removeItem(last); session = null; resetFails(); return true;
+}
 export function importVault(text) {
   const o = JSON.parse(text);
   if (!o || !o.salt || !o.iv || !o.ct) throw new Error('Fichier de sauvegarde invalide');

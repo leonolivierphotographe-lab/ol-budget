@@ -4,6 +4,8 @@ import * as V from './vault.js';
 import { icon, PICKER } from './icons.js';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import {
   CATS, SPACE_CATS, SUBS, BANKS, GOAL_THEMES, bankStyle, today, curYm, addMonths, monthsBetween, ymLabel, ymShort,
   daysIn, dateLabel, eur, eur0, uid, esc, newRoot, incomeTotal, subsTotal, plannedByCat, plannedTotal, txOfMonth,
@@ -11,7 +13,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.6.5';
+const APP_VERSION = '1.6.6';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -131,7 +133,9 @@ function pinView() {
     <div class="dots ${ui.msg ? 'shake' : ''}">${dots}</div>
     <p class="lock-err">${wait ? `Trop d'essais. Réessaie dans ${wait} s.` : esc(ui.msg)}</p>
     <div class="pad">${keys.map((k) => k === '' ? '<span></span>' : `<button class="key" data-a="pin" data-k="${k}" ${wait ? 'disabled' : ''}>${k === 'del' ? icon('del', 24) : k}</button>`).join('')}</div>
-    ${ui.screen === 'unlock' ? `<button class="link" data-a="forgot">Code oublié ?</button>` : ''}
+    ${ui.screen === 'unlock' ? `<label class="recov">${icon('upload', 16)} Récupérer une sauvegarde (ex : depuis le téléphone)<input type="file" accept=".olb,.json,application/octet-stream,*/*" data-in="restoreLock" hidden></label>
+    ${V.prevKeys().length ? `<button class="link" data-a="prevVault">Revenir aux anciennes données de cet appareil</button>` : ''}
+    <button class="link" data-a="forgot">Code oublié ?</button>` : ''}
     <p class="ver">Version ${APP_VERSION}</p>
   </div>`;
 }
@@ -860,7 +864,7 @@ function modalView() {
       ${S.settings.notif ? `<label class="setb">${icon('clock', 18)} Heure des notifications <select data-in="notifHour">${[7, 8, 9, 10, 12, 18, 20].map((h) => `<option value="${h}" ${+(S.settings.notifHour ?? 9) === h ? 'selected' : ''}>${h} h</option>`).join('')}</select></label>` : ''}
       <label class="setb">${icon('bulb', 18)} Alerte si un compte passe sous <select data-in="alertMin">${[0, 50, 100, 200, 300, 500].map((v) => `<option value="${v}" ${+(S.settings.alertMin || 0) === v ? 'selected' : ''}>${v} €</option>`).join('')}</select></label>
       <label class="setb">${icon('timer', 18)} Verrouillage auto <select data-in="autolock">${[1, 3, 5, 10, 30].map((v) => `<option value="${v}" ${S.settings.autolock === v ? 'selected' : ''}>${v} min</option>`).join('')}</select></label>
-      <button class="setb" data-a="backup">${icon('download', 18)} Sauvegarde chiffrée (export)</button>
+      <button class="setb" data-a="backup">${icon('download', 18)} ${NATIVE ? 'Envoyer une sauvegarde (vers le PC, Drive…)' : 'Sauvegarde chiffrée (export)'}</button>
       <label class="setb">${icon('upload', 18)} Restaurer une sauvegarde<input type="file" accept=".olb,.json" data-in="restore" hidden></label>
       <button class="setb" data-a="redoOb">${icon('reset', 18)} Refaire la configuration de cet espace</button>
       <button class="setb danger" data-a="wipe">${icon('trash', 18)} Tout effacer</button>
@@ -915,6 +919,7 @@ const closeM = () => { ui.modal = null; render(); };
 // ============ actions ============
 const A = {
   pin: (e) => pinKey(e.dataset.k),
+  prevVault: () => { if (V.swapPrev()) { ui.pin = ''; ui.msg = ''; render(); toast('Anciennes données remises : entre leur code'); } },
   forgot: () => openConfirm('Code oublié', "Sans le code, les données chiffrées ne peuvent pas être lues. Tu peux tout effacer et recommencer, ou restaurer une sauvegarde après.", 'Tout effacer', () => { V.wipe(); S = null; ui.screen = 'create'; ui.modal = null; render(); }, true),
   homeDay: (e) => { ui.tab = 'calendrier'; ui.subYm = curYm(); ui.subDay = +e.dataset.d; render(); setTimeout(() => { const el = document.querySelector('.calpage .blk'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 60); },
   tab: (e) => { ui.tab = e.dataset.t; ui.modal = null; window.scrollTo(0, 0); render(); },
@@ -1036,7 +1041,16 @@ const A = {
     const ok = await askNotifPermission(); S.settings.notif = ok; persist(); render(); toast(ok ? 'Notifications activées' : "Autorise les notifications dans les réglages du téléphone"); if (ok) scheduleNotifs(); },
   changePin: () => openM('newPin', { p1: '', p2: '' }),
   saveNewPin: async () => { const { p1, p2 } = ui.modal.d; if (!/^\d{6}$/.test(p1)) return toast('6 chiffres'); if (p1 !== p2) return toast('Les codes ne correspondent pas'); await V.changePin(p1, S); ui.modal = null; render(); toast('Code PIN modifié'); },
-  backup: () => { const blob = new Blob([V.exportVault()], { type: 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ol-budget-sauvegarde-${today()}.olb`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('Sauvegarde chiffrée téléchargée'); },
+  backup: async () => {
+    if (NATIVE) {
+      try {
+        const name = `ol-budget-sauvegarde-${today()}.olb`;
+        await Filesystem.writeFile({ path: name, data: V.exportVault(), directory: Directory.Cache, encoding: Encoding.UTF8 });
+        const { uri } = await Filesystem.getUri({ path: name, directory: Directory.Cache });
+        await Share.share({ title: 'Sauvegarde OL Budget', text: 'Sauvegarde chiffrée OL Budget (à ouvrir avec ton code)', files: [uri], dialogTitle: 'Envoyer la sauvegarde' });
+      } catch (e) { if (!/cancel/i.test(String(e))) toast('Envoi impossible : ' + (e.message || e)); }
+      return;
+    } const blob = new Blob([V.exportVault()], { type: 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ol-budget-sauvegarde-${today()}.olb`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); toast('Sauvegarde chiffrée téléchargée'); },
   redoOb: () => { sp().onboarded = false; ui.ob = { i: 0, edit: null }; ui.modal = null; commit(); },
   wipe: () => openConfirm('Tout effacer ?', 'Toutes les données des espaces Perso et Pro seront supprimées de cet appareil.', 'Tout effacer', () => { V.wipe(); S = null; ui.screen = 'create'; ui.modal = null; }, true),
   confirmOk: () => { const f = ui.modal.fn; ui.modal = null; f(); if (S) commit(); else render(); },
@@ -1075,6 +1089,7 @@ const INPUTS = {
   goalPhoto: (el) => { const f = el.files[0]; if (!f) return; const img = new Image(); const url = URL.createObjectURL(f);
     img.onload = () => { const c = document.createElement('canvas'); const sc = Math.min(1, 720 / img.width); c.width = img.width * sc; c.height = img.height * sc; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ui.modal.d.photo = c.toDataURL('image/jpeg', 0.72); URL.revokeObjectURL(url); render(); };
     img.src = url; },
+  restoreLock: (el) => { const f = el.files[0]; if (!f) return; f.text().then((t) => { try { const o = JSON.parse(t); if (!o.salt || !o.iv || !o.ct) throw new Error('Ce fichier n\'est pas une sauvegarde OL Budget'); V.keepAside(); V.importVault(t); V.resetFails(); ui.pin = ''; ui.msg = ''; ui.screen = 'unlock'; render(); toast('Sauvegarde chargée : entre le code de cette sauvegarde (celui du téléphone)'); } catch (e) { toast(e.message || 'Fichier illisible'); } }); },
   restore: (el) => { const f = el.files[0]; if (!f) return; f.text().then((t) => { try { V.importVault(t); S = null; ui.modal = null; ui.screen = 'unlock'; render(); toast('Sauvegarde restaurée : entre le code PIN de cette sauvegarde'); } catch (e) { toast(e.message); } }); },
 };
 let rT = null; const softRender = () => { clearTimeout(rT); rT = setTimeout(render, 120); };
