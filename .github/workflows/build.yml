@@ -33,6 +33,12 @@ jobs:
           cp "$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)lib/apksigner.jar" ../out/
       - uses: actions/upload-artifact@v4
         with: { name: OL-Budget-Android, path: out/ }
+      - name: Déposer l'APK sur la branche builds
+        run: |
+          cd out
+          git init -q -b builds && git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git add -A && git commit -qm "APK ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds
   windows:
     runs-on: windows-latest
     steps:
