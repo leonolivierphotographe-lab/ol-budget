@@ -1,7 +1,7 @@
 name: Construire OL Budget (APK + Windows)
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
     tags: ['v*']
   workflow_dispatch:
 permissions:
@@ -27,10 +27,13 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          if [ -n "$OLB_KEYSTORE" ]; then ./gradlew assembleRelease --no-daemon; cp app/build/outputs/apk/release/app-release.apk ../OL-Budget-1.0.0.apk
-          else ./gradlew assembleDebug --no-daemon; cp app/build/outputs/apk/debug/app-debug.apk ../OL-Budget-1.0.0.apk; fi
+          ./gradlew assembleRelease --no-daemon
+          mkdir -p ../out
+          if [ -n "$OLB_KEYSTORE" ]; then cp app/build/outputs/apk/release/app-release.apk ../out/OL-Budget-1.0.0.apk
+          else cp app/build/outputs/apk/release/app-release-unsigned.apk ../out/OL-Budget-1.0.0-unsigned.apk; fi
+          cp "$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)lib/apksigner.jar" ../out/
       - uses: actions/upload-artifact@v4
-        with: { name: OL-Budget-Android, path: OL-Budget-1.0.0.apk }
+        with: { name: OL-Budget-Android, path: out/ }
   windows:
     runs-on: windows-latest
     steps:
