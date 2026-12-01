@@ -11,7 +11,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.6.2';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];

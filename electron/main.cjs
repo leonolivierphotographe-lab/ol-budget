@@ -17,7 +17,7 @@ const ROOT = path.join(__dirname, '..', 'dist');
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 460, height: 860, minWidth: 380, minHeight: 640,
+    width: 1360, height: 860, minWidth: 980, minHeight: 640, show: false,
     backgroundColor: '#f6f2ea', title: 'OL Budget', autoHideMenuBar: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
@@ -25,6 +25,7 @@ function createWindow() {
       devTools: !app.isPackaged, spellcheck: false,
     },
   });
+  win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://ol-budget/')) e.preventDefault(); });
   win.loadURL('app://ol-budget/index.html');
