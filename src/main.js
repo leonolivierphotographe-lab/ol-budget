@@ -9,6 +9,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
+const APP_VERSION = '1.2.0';
 let S = null; // données déchiffrées
 const ui = {
   screen: V.hasVault() ? 'unlock' : 'create', pin: '', pin1: '', msg: '',
@@ -45,8 +46,8 @@ function accBalance(s, a) {
 function linkedSum(s, a) { const since = a.since || '0000-00-00'; return s.tx.reduce((t, x) => t + (x.accountId === a.id && (x.at || x.date) >= since ? x.amount : 0), 0); }
 
 // Camembert des dépenses (une couleur par catégorie)
-function pieChart(s, ym, size = 220) {
-  const by = realByCat(s, ym);
+function pieChart(s, ym, size = 220, byIn = null, totLabel = 'Total dépensé') {
+  const by = byIn || realByCat(s, ym);
   const items = Object.entries(by).filter(([c, v]) => c !== 'revenu' && v > 0).sort((a, b) => b[1] - a[1]);
   const total = items.reduce((a, [, v]) => a + v, 0);
   if (!total) return `<p class="empty center-t">Aucune dépense ce mois-ci pour l'instant.</p>`;
@@ -65,7 +66,7 @@ function pieChart(s, ym, size = 220) {
     a0 = a1;
   }
   const legend = items.map(([c, v]) => `<div class="pl-row"><span class="pl-dot" style="background:${CATS[c].c}"></span>${catIcon(c, 30)}<b class="grow">${CATS[c].n}</b><span class="pl-pct">${Math.round((v / total) * 100)} %</span><b>${eur0(v)}</b></div>`).join('');
-  return `<div class="pie"><svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${slices}${labels}</svg></div><div class="pl">${legend}<div class="pl-row tot"><b class="grow">Total dépensé</b><b>${eur0(total)}</b></div></div>`;
+  return `<div class="pie"><svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${slices}${labels}</svg></div><div class="pl">${legend}<div class="pl-row tot"><b class="grow">${totLabel}</b><b>${eur0(total)}</b></div></div>`;
 }
 
 function bankCard(a, i) {
@@ -113,6 +114,7 @@ function pinView() {
     <p class="lock-err">${wait ? `Trop d'essais. Réessaie dans ${wait} s.` : esc(ui.msg)}</p>
     <div class="pad">${keys.map((k) => k === '' ? '<span></span>' : `<button class="key" data-a="pin" data-k="${k}" ${wait ? 'disabled' : ''}>${k === 'del' ? icon('del', 24) : k}</button>`).join('')}</div>
     ${ui.screen === 'unlock' ? `<button class="link" data-a="forgot">Code oublié ?</button>` : ''}
+    <p class="ver">Version ${APP_VERSION}</p>
   </div>`;
 }
 
@@ -240,10 +242,11 @@ function patrimoineView() {
   return `${header()}<section class="pat">
     <div class="pat-total"><small>Total Patrimoine</small><div class="pat-n"><b>${ui.hide ? '•••• €' : eur(total)}</b><button class="ib sm" data-a="hide">${icon(ui.hide ? 'eye' : 'eyeoff', 18)}</button></div></div>
     <div class="cards">${s.accounts.map(bankCard).join('')}<button class="bcard add" data-a="newAcc">${icon('plus', 26)}<span>Ajouter une carte</span></button></div>
+    <div class="reste ${rest < 0 ? 'bad' : ''}"><div><small>Il te reste ce mois-ci</small><b>${ui.hide ? '•••• €' : eur(rest)}</b></div><div class="reste-calc">${eur0(inM)} de revenus<br>− ${eur0(outM)} de dépenses</div></div>
+    <div class="card"><div class="blk-h"><b>${icon('pie', 18)} Mes dépenses de ${ymLabel(ym, true)}</b></div>${pieChart(s, ym, 220)}</div>
     <div class="kpis"><div class="kpi in">${icon('in', 18)}<small>Revenus ${ymLabel(ym)}</small><b>${eur0(inM)}</b></div>
       <div class="kpi out">${icon('out', 18)}<small>Dépenses ${ymLabel(ym)}</small><b>${eur0(outM)}</b></div></div>
-    <div class="reste ${rest < 0 ? 'bad' : ''}"><div><small>Il te reste ce mois-ci</small><b>${ui.hide ? '•••• €' : eur(rest)}</b></div><div class="reste-calc">${eur0(inM)} − ${eur0(outM)}</div></div>
-    <div class="card"><div class="blk-h"><b>${icon('pie', 18)} Mes dépenses de ${ymLabel(ym, true)}</b></div>${pieChart(s, ym, 200)}</div>
+
     ${fees.total ? `<div class="card"><div class="row">${catIcon('frais', 36)}<div><b>Frais bancaires ${new Date().getFullYear()}</b><small>Ce que tes banques te prennent</small></div><b class="neg">${eur(fees.total)}</b></div>
       ${fees.list.map((f) => `<div class="feeline"><span>${esc(f.name)}</span><span>${eur(f.v)}</span></div>`).join('')}</div>` : ''}
   </section>`;
@@ -282,11 +285,10 @@ function budgetMain(s, ym) {
   const groups = [...new Set([...Object.keys(plan), ...Object.keys(real)])].filter((c) => c !== 'revenu').sort((a, b) => (plan[b] || real[b] || 0) - (plan[a] || real[a] || 0));
   const flows = [...entries.map(([c, v]) => ({ n: CATS[c].n, v, c: CATS[c].c })), { n: 'Épargne', v: Math.max(0, ep), c: '#2E7D4F' }];
   return `<div class="seg2"><button class="${ui.mode === 'prevu' ? 'on' : ''}" data-a="mode" data-v="prevu">${icon('clock', 14)} Prévu</button><button class="${ui.mode === 'reel' ? 'on' : ''}" data-a="mode" data-v="reel">${icon('pie', 14)} Réel</button></div>
-    <div class="donut">${ring(segs, tot, { size: 210, sw: 26, gap: 0.008, center: `<b class="huge ${pct < 0 ? 'neg' : ''}">${pct}<small>%</small></b><small>d'épargne</small>` })}${bubbles}</div>
+    <div class="epill ${pct < 0 ? 'bad' : ''}">${icon('piggy', 16)} ${pct} % d'épargne ${ui.mode === 'prevu' ? 'prévue' : 'ce mois-ci'}</div>
+    <div class="pie-top">${pieChart(s, ym, 240, by, ui.mode === 'prevu' ? 'Total prévu' : 'Total dépensé')}</div>
     <div class="split"><div><small>Dépenses (${dpct} %)</small><b class="neg">${eur0(dep)}</b></div><div class="r"><small>Épargne (${pct} %)</small><b class="pos">${eur0(ep)}</b></div></div>
     <div class="bar2"><span style="width:${Math.min(100, Math.max(0, dpct))}%"></span></div>
-
-    <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Camembert des dépenses</b><small>${ymLabel(ym)}</small></div>${pieChart(s, ym)}</div>
 
     <div class="blk"><div class="blk-h"><b>Revenus</b><b>${eur0(incomeTotal(s))}</b></div>
       ${(() => { const ri = realIncome(s, ym) || incomeTotal(s), rd = realExpense(s, ym), rr = ri - rd; return `<div class="reste in-blk ${rr < 0 ? 'bad' : ''}"><div><small>Il te reste</small><b>${eur(rr)}</b></div><div class="reste-calc">${eur0(ri)} de revenus<br>− ${eur0(rd)} de dépenses</div></div><div class="pbar big"><span style="width:${ri ? Math.min(100, Math.max(0, (rr / ri) * 100)) : 0}%;background:${rr < 0 ? '#D9534F' : '#2E7D4F'}"></span></div>`; })()}
@@ -457,7 +459,7 @@ function modalView() {
       <label class="setb">${icon('upload', 18)} Restaurer une sauvegarde<input type="file" accept=".olb,.json" data-in="restore" hidden></label>
       <button class="setb" data-a="redoOb">${icon('reset', 18)} Refaire la configuration de cet espace</button>
       <button class="setb danger" data-a="wipe">${icon('trash', 18)} Tout effacer</button>
-      <p class="hint">OL Budget · données chiffrées AES-256 sur cet appareil uniquement, sans serveur ni publicité.</p>`;
+      <p class="hint">OL Budget ${APP_VERSION} · données chiffrées AES-256 sur cet appareil uniquement, sans serveur ni publicité.</p>`;
   } else if (m.t === 'newPin') {
     body = `<h2>${icon('key', 22)} Nouveau code PIN</h2><label class="fld"><span>Nouveau code (6 chiffres)</span><input type="password" inputmode="numeric" maxlength="6" data-in="m" data-f="p1" value="${esc(m.d.p1)}"></label>
       <label class="fld"><span>Confirmer</span><input type="password" inputmode="numeric" maxlength="6" data-in="m" data-f="p2" value="${esc(m.d.p2)}"></label>

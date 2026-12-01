@@ -305,3 +305,8 @@ small { color: var(--mute); font-size: 12.5px; }
 .pl-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .pl-pct { color: var(--mute); font-weight: 800; font-size: 13px; min-width: 42px; text-align: right; }
 .center-t { text-align: center; }
+
+.epill { display: flex; gap: 6px; align-items: center; width: max-content; margin: 14px auto 0; padding: 7px 14px; border-radius: 99px; background: #e3f2e8; color: var(--green); font-weight: 900; font-size: 14px; }
+.epill.bad { background: #fde8e7; color: var(--red); }
+.pie-top { background: var(--card); border-radius: var(--r); box-shadow: var(--sh); padding: 12px 16px 6px; margin-top: 14px; }
+.ver { margin-top: 14px; font-size: 12px; color: var(--mute); }
