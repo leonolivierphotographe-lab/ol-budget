@@ -310,3 +310,35 @@ small { color: var(--mute); font-size: 12.5px; }
 .epill.bad { background: #fde8e7; color: var(--red); }
 .pie-top { background: var(--card); border-radius: var(--r); box-shadow: var(--sh); padding: 12px 16px 6px; margin-top: 14px; }
 .ver { margin-top: 14px; font-size: 12px; color: var(--mute); }
+
+/* récap */
+.seg button { font-size: 12.5px; gap: 4px; padding: 9px 2px; }
+.seg2.full { width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr; margin: 4px 0 8px; }
+.seg2.full button { justify-content: center; padding: 7px 4px; font-size: 12.5px; }
+.ysel { display: flex; justify-content: center; align-items: center; gap: 22px; margin: 12px 0 4px; }
+.ysel b { font-size: 22px; font-weight: 900; }
+.rsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.rsum > div { background: var(--card); border-radius: 16px; padding: 12px 10px; box-shadow: var(--sh); display: grid; gap: 2px; }
+.rsum b { font-size: 17px; font-weight: 900; }
+.rrow { display: grid; gap: 6px; width: 100%; text-align: left; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rrow:last-child { border-bottom: 0; }
+.rr-top { display: flex; justify-content: space-between; font-size: 16px; }
+.rr-top span { font-weight: 900; }
+.rr-bars { display: grid; gap: 3px; }
+.rr-bars span { height: 7px; border-radius: 99px; min-width: 3px; }
+.rr-bars .in, .yb-c .in, .lg.in { background: #3f9a66; }
+.rr-bars .out, .yb-c .out, .lg.out { background: #d9534f; }
+.rr-sub { display: flex; gap: 14px; align-items: center; }
+.rr-sub svg { margin-left: auto; color: var(--mute); }
+.rr-sub small { font-weight: 800; }
+.back { display: flex; align-items: center; gap: 4px; color: var(--pri); font-weight: 800; padding: 4px 0; }
+.rtitle { font-size: 26px; font-weight: 900; margin-top: 4px; }
+.ybars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; align-items: end; overflow: hidden; }
+.yb { display: grid; justify-items: center; gap: 4px; }
+.yb-c { display: flex; align-items: flex-end; gap: 2px; height: 112px; }
+.yb-c span { width: 7px; border-radius: 4px 4px 2px 2px; min-height: 2px; }
+.yb small { font-size: 10px; font-weight: 800; }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; }
+.rline { position: relative; }
+.rline .rdate { position: absolute; right: 0; bottom: 4px; font-size: 11px; }
+.rline .line { padding-bottom: 18px; }

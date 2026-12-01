@@ -13,7 +13,7 @@ const APP_VERSION = '1.2.0';
 let S = null; // données déchiffrées
 const ui = {
   screen: V.hasVault() ? 'unlock' : 'create', pin: '', pin1: '', msg: '',
-  tab: 'patrimoine', ym: curYm(), bsub: 'budget', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
+  tab: 'patrimoine', ym: curYm(), bsub: 'budget', rView: 'mois', rYear: new Date().getFullYear(), rSel: null, rList: 'out', mode: 'prevu', modal: null, ob: { i: 0, edit: null },
   hide: false, q: '', acc: 'all', calDay: null,
 };
 
@@ -263,9 +263,9 @@ function budgetView() {
   const months = [addMonths(ym, -1), ym, addMonths(ym, 1)];
   const top = `<div class="bhead">${header()}
     <div class="months"><button data-a="month" data-d="-1">${ymShort(months[0])}</button><b>${ymShort(ym)}</b><button data-a="month" data-d="1">${ymShort(months[2])}</button></div>
-    <div class="seg"><button class="${ui.bsub === 'calendrier' ? 'on' : ''}" data-a="bsub" data-v="calendrier">${icon('calendar', 16)} Calendrier</button><button class="${ui.bsub === 'budget' ? 'on' : ''}" data-a="bsub" data-v="budget">${icon('wallet', 16)} Budget</button><button class="${ui.bsub === 'prevision' ? 'on' : ''}" data-a="bsub" data-v="prevision">${icon('trend', 16)} Prévision</button></div>
+    <div class="seg"><button class="${ui.bsub === 'calendrier' ? 'on' : ''}" data-a="bsub" data-v="calendrier">${icon('calendar', 16)} Calendrier</button><button class="${ui.bsub === 'budget' ? 'on' : ''}" data-a="bsub" data-v="budget">${icon('wallet', 16)} Budget</button><button class="${ui.bsub === 'prevision' ? 'on' : ''}" data-a="bsub" data-v="prevision">${icon('trend', 16)} Prévision</button><button class="${ui.bsub === 'recap' ? 'on' : ''}" data-a="bsub" data-v="recap">${icon('file', 16)} Récap</button></div>
     <div class="range">1 ${ymLabel(ym).split(' ')[0]} → ${daysIn(ym)} ${ymLabel(ym).split(' ')[0]}</div></div>`;
-  const body = ui.bsub === 'calendrier' ? calendarView(s, ym) : ui.bsub === 'prevision' ? previsionView(s, ym) : budgetMain(s, ym);
+  const body = ui.bsub === 'calendrier' ? calendarView(s, ym) : ui.bsub === 'prevision' ? previsionView(s, ym) : ui.bsub === 'recap' ? recapView(s) : budgetMain(s, ym);
   return `${top}<section class="sheet">${body}</section>`;
 }
 
@@ -302,6 +302,60 @@ function budgetMain(s, ym) {
     <div class="blk"><div class="blk-h"><b>Où part ton argent</b><small>${ui.mode === 'prevu' ? 'Prévu' : 'Réel'}</small></div>${sankey(inc, flows)}</div>
 
     <div class="blk tips"><div class="blk-h"><b>${icon('bulb', 18)} Conseils</b></div>${tips(s, ym).map((t) => `<p>${esc(t)}</p>`).join('')}</div>`;
+}
+
+// ===== Récap : par mois, par année, avec le détail de toutes les opérations =====
+function recapTotals(list) {
+  let inc = 0, out = 0; const by = {};
+  for (const t of list) { if (t.amount > 0) inc += t.amount; else { out -= t.amount; by[t.cat] = (by[t.cat] || 0) - t.amount; } }
+  return { inc, out, net: inc - out, by };
+}
+function recapRow(key, label, t, max) {
+  return `<button class="rrow" data-a="rSel" data-k="${key}"><div class="rr-top"><b>${label}</b><span class="${t.net < 0 ? 'neg' : 'pos'}">${t.net >= 0 ? '+' : ''}${eur0(t.net)}</span></div>
+    <div class="rr-bars"><span class="in" style="width:${(t.inc / max) * 100}%"></span><span class="out" style="width:${(t.out / max) * 100}%"></span></div>
+    <div class="rr-sub"><small class="pos">Entrées ${eur0(t.inc)}</small><small class="neg">Sorties ${eur0(t.out)}</small>${icon('right', 16)}</div></button>`;
+}
+function recapView(s) {
+  const head = `<div class="seg2"><button class="${ui.rView === 'mois' ? 'on' : ''}" data-a="rView" data-v="mois">${icon('calendar', 14)} Par mois</button><button class="${ui.rView === 'annee' ? 'on' : ''}" data-a="rView" data-v="annee">${icon('trend', 14)} Par année</button></div>`;
+  if (ui.rSel) return recapDetail(s, ui.rSel);
+  if (ui.rView === 'annee') {
+    const years = [...new Set(s.tx.map((t) => t.date.slice(0, 4)))].sort().reverse();
+    if (!years.length) return head + '<p class="empty center-t">Aucune opération pour l\'instant.</p>';
+    const tots = years.map((y) => [y, recapTotals(s.tx.filter((t) => t.date.startsWith(y)))]);
+    const max = Math.max(1, ...tots.map(([, t]) => Math.max(t.inc, t.out)));
+    return head + `<div class="blk">${tots.map(([y, t]) => recapRow(y, `Année ${y}`, t, max)).join('')}</div>`;
+  }
+  const y = String(ui.rYear);
+  const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`).filter((m) => m === curYm() || s.tx.some((t) => t.date.startsWith(m))).reverse();
+  const tots = months.map((m) => [m, recapTotals(txOfMonth(s, m))]);
+  const yt = recapTotals(s.tx.filter((t) => t.date.startsWith(y)));
+  const max = Math.max(1, ...tots.map(([, t]) => Math.max(t.inc, t.out)));
+  return head + `<div class="ysel"><button class="ib" data-a="rYear" data-d="-1">${icon('left', 20)}</button><b>${y}</b><button class="ib" data-a="rYear" data-d="1">${icon('right', 20)}</button></div>
+    <div class="rsum"><div><small>Entrées ${y}</small><b class="pos">${eur0(yt.inc)}</b></div><div><small>Sorties ${y}</small><b class="neg">${eur0(yt.out)}</b></div><div><small>Solde</small><b class="${yt.net < 0 ? 'neg' : 'pos'}">${eur0(yt.net)}</b></div></div>
+    <div class="blk">${tots.length ? tots.map(([m, t]) => recapRow(m, ymLabel(m, true).replace(/^./, (c) => c.toUpperCase()), t, max)).join('') : '<p class="empty">Aucun mois.</p>'}</div>`;
+}
+function recapDetail(s, key) {
+  const isYear = key.length === 4;
+  const list = s.tx.filter((t) => t.date.startsWith(key)).sort((a, b) => b.date.localeCompare(a.date));
+  const t = recapTotals(list);
+  const title = isYear ? `Année ${key}` : ymLabel(key, true).replace(/^./, (c) => c.toUpperCase());
+  const shown = list.filter((x) => (ui.rList === 'in' ? x.amount > 0 : ui.rList === 'out' ? x.amount < 0 : true));
+  const cats = Object.entries(t.by).sort((a, b) => b[1] - a[1]);
+  let monthly = '';
+  if (isYear) {
+    const ms = Array.from({ length: 12 }, (_, i) => `${key}-${pad(i + 1)}`).map((m) => [m, recapTotals(txOfMonth(s, m))]);
+    const mx = Math.max(1, ...ms.map(([, v]) => Math.max(v.inc, v.out)));
+    monthly = `<div class="blk"><div class="blk-h"><b>Mois par mois</b></div><div class="ybars">${ms.map(([m, v]) => `<button class="yb" data-a="rSel" data-k="${m}"><div class="yb-c"><span class="in" style="height:${(v.inc / mx) * 110}px"></span><span class="out" style="height:${(v.out / mx) * 110}px"></span></div><small>${ymShort(m).slice(0, 3)}</small></button>`).join('')}</div><p class="hint"><span class="lg in"></span> Entrées <span class="lg out"></span> Sorties · touche un mois pour le détail</p></div>`;
+  }
+  return `<button class="back" data-a="rBack">${icon('left', 18)} Retour au récap</button>
+    <h2 class="rtitle">${title}</h2>
+    <div class="rsum"><div><small>Entrées</small><b class="pos">${eur(t.inc)}</b></div><div><small>Sorties</small><b class="neg">${eur(t.out)}</b></div><div><small>Il reste</small><b class="${t.net < 0 ? 'neg' : 'pos'}">${eur(t.net)}</b></div></div>
+    ${monthly}
+    <div class="blk"><div class="blk-h"><b>${icon('pie', 18)} Dépenses par catégorie</b></div>${pieChart(s, key, 200, t.by)}</div>
+    <div class="blk"><div class="blk-h"><b>Toutes les opérations</b><small>${shown.length}</small></div>
+      <div class="seg2 full"><button class="${ui.rList === 'out' ? 'on' : ''}" data-a="rList" data-v="out">Dépenses (${list.filter((x) => x.amount < 0).length})</button><button class="${ui.rList === 'in' ? 'on' : ''}" data-a="rList" data-v="in">Entrées (${list.filter((x) => x.amount > 0).length})</button><button class="${ui.rList === 'all' ? 'on' : ''}" data-a="rList" data-v="all">Tout</button></div>
+      ${shown.length ? shown.slice(0, 1500).map((x) => `<div class="rline">${txLine(x).replace('<button class="line"', '<button class="line"')}<small class="rdate">${dateLabel(x.date)}</small></div>`).join('') : '<p class="empty">Aucune opération.</p>'}
+      ${shown.length ? `<div class="pl-row tot"><b class="grow">Total ${ui.rList === 'in' ? 'des entrées' : ui.rList === 'out' ? 'des dépenses' : '(entrées − dépenses)'}</b><b>${eur(shown.reduce((a, x) => a + x.amount, 0))}</b></div>` : ''}</div>`;
 }
 
 function calendarView(s, ym) {
@@ -505,7 +559,12 @@ const A = {
   settings: () => openM('settings'),
   close: closeM, closeBg: closeM,
   month: (e) => { ui.ym = addMonths(ui.ym, +e.dataset.d); ui.calDay = null; render(); },
-  bsub: (e) => { ui.bsub = e.dataset.v; render(); },
+  bsub: (e) => { ui.bsub = e.dataset.v; ui.rSel = null; render(); },
+  rView: (e) => { ui.rView = e.dataset.v; ui.rSel = null; render(); },
+  rYear: (e) => { ui.rYear += +e.dataset.d; render(); },
+  rSel: (e) => { ui.rSel = e.dataset.k; ui.rList = 'out'; window.scrollTo(0, 0); render(); },
+  rBack: () => { ui.rSel = ui.rSel && ui.rSel.length === 7 && ui.rView === 'annee' ? ui.rSel.slice(0, 4) : null; render(); },
+  rList: (e) => { ui.rList = e.dataset.v; render(); },
   mode: (e) => { ui.mode = e.dataset.v; render(); },
   calDay: (e) => { ui.calDay = +e.dataset.d === ui.calDay ? null : +e.dataset.d; render(); },
   accF: (e) => { ui.acc = e.dataset.id; render(); },
