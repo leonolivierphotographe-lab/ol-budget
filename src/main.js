@@ -13,7 +13,7 @@ import {
 } from './data.js';
 
 const app = document.getElementById('app');
-const APP_VERSION = '1.6.6';
+const APP_VERSION = '1.6.7';
 
 // ===== catégories personnalisées et pictogrammes =====
 const MS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -133,6 +133,7 @@ function pinView() {
     <div class="dots ${ui.msg ? 'shake' : ''}">${dots}</div>
     <p class="lock-err">${wait ? `Trop d'essais. Réessaie dans ${wait} s.` : esc(ui.msg)}</p>
     <div class="pad">${keys.map((k) => k === '' ? '<span></span>' : `<button class="key" data-a="pin" data-k="${k}" ${wait ? 'disabled' : ''}>${k === 'del' ? icon('del', 24) : k}</button>`).join('')}</div>
+    ${ui.screen === 'create' ? `<button class="recov" data-a="noPinStart">${icon('eyeoff', 16)} Utiliser sans code PIN</button>` : ''}
     ${ui.screen === 'unlock' ? `<label class="recov">${icon('upload', 16)} Récupérer une sauvegarde (ex : depuis le téléphone)<input type="file" accept=".olb,.json,application/octet-stream,*/*" data-in="restoreLock" hidden></label>
     ${V.prevKeys().length ? `<button class="link" data-a="prevVault">Revenir aux anciennes données de cet appareil</button>` : ''}
     <button class="link" data-a="forgot">Code oublié ?</button>` : ''}
@@ -164,6 +165,10 @@ async function pinKey(k) {
     app.classList.remove('busy');
     ui.pin = '';
     if (!data) { const s = V.registerFail(); ui.msg = s.fails >= 5 ? '' : `Code incorrect (${5 - s.fails} essai${5 - s.fails > 1 ? 's' : ''} restant${5 - s.fails > 1 ? 's' : ''})`; render(); if (s.until) tick(); return; }
+    enterApp(data);
+  }
+}
+function enterApp(data) {
     V.resetFails();
     S = data;
     S.settings = S.settings || { autolock: 3 }; S.spaces = S.spaces || {};
@@ -177,7 +182,21 @@ async function pinKey(k) {
     ui.screen = 'app'; ui.tab = 'patrimoine'; ui.ym = curYm();
     if (S.settings.notif === undefined) { askNotifPermission().then((ok) => { S.settings.notif = ok; persist(); scheduleNotifs(); }); } else scheduleNotifs();
     render();
-  }
+}
+// ===== Mode sans code PIN : clé aléatoire gardée sur l'appareil =====
+const NOPIN = 'olb.nopin';
+const noPin = () => !!localStorage.getItem(NOPIN);
+const randomSecret = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+async function autoOpen() {
+  if (!noPin() || !V.hasVault()) return false;
+  const data = await V.unlock(localStorage.getItem(NOPIN));
+  if (!data) return false;
+  enterApp(data); return true;
+}
+async function startWithoutPin() {
+  const sec = randomSecret(); localStorage.setItem(NOPIN, sec);
+  S = newRoot(); await V.createVault(sec, S); V.resetFails();
+  ui.pin = ''; ui.pin1 = ''; ui.screen = 'app'; render();
 }
 let tickT = null;
 function tick() { clearTimeout(tickT); tickT = setTimeout(() => { if (ui.screen === 'unlock') { render(); if (V.lockState().until > Date.now()) tick(); } }, 1000); }
@@ -252,7 +271,7 @@ function header(title) {
   return `<header class="top"><div class="sw">
       <button class="${S.current === 'perso' ? 'on' : ''}" data-a="space" data-s="perso">${icon('user', 15)} Perso</button>
       <button class="${S.current === 'pro' ? 'on' : ''}" data-a="space" data-s="pro">${icon('pro', 15)} Pro</button></div>
-    <div class="top-r"><button class="ib" data-a="settings" aria-label="Réglages">${icon('settings', 20)}</button><button class="ib" data-a="lock" aria-label="Verrouiller">${icon('lock', 20)}</button></div></header>
+    <div class="top-r"><button class="ib" data-a="settings" aria-label="Réglages">${icon('settings', 20)}</button>${noPin() ? '' : `<button class="ib" data-a="lock" aria-label="Verrouiller">${icon('lock', 20)}</button>`}</div></header>
     ${title ? `<h1 class="ttl">${title}</h1>` : ''}`;
 }
 
@@ -762,7 +781,7 @@ function activiteView() {
 // ============ fenêtres (bottom sheets) ============
 function modalView() {
   const m = ui.modal; if (!m) return '';
-  const s = sp();
+  const s = S ? sp() : { accounts: [], subs: [], incomes: [], tx: [], kind: 'perso', budgets: {}, goals: [] };
   let body = '';
   const accOpts = (sel) => `<option value="">— Aucun compte —</option>${s.accounts.map((a) => `<option value="${a.id}" ${sel === a.id ? 'selected' : ''}>${esc(a.bank)}${a.name ? ' · ' + esc(a.name) : ''}</option>`).join('')}`;
   const catChips = (sel, kind) => {
@@ -859,7 +878,8 @@ function modalView() {
     body = `<h2>${icon('settings', 22)} Réglages</h2>
       <div class="set"><b>Espace actuel</b><span>Budget ${S.current === 'pro' ? 'Pro' : 'Perso'}</span></div>
       <button class="setb" data-a="cats">${icon('palette', 18)} Mes catégories et pictogrammes</button>
-      <button class="setb" data-a="changePin">${icon('key', 18)} Changer le code PIN</button>
+      <button class="setb" data-a="pinToggle">${icon('lock', 18)} Code PIN à l'ouverture <span class="tog ${noPin() ? '' : 'on'}"><i></i></span></button>
+      ${noPin() ? '' : `<button class="setb" data-a="changePin">${icon('key', 18)} Changer le code PIN</button>`}
       <button class="setb" data-a="notifToggle">${icon('bulb', 18)} Notifications (prélèvements, découvert) <span class="tog ${S.settings.notif ? 'on' : ''}"><i></i></span></button>
       ${S.settings.notif ? `<label class="setb">${icon('clock', 18)} Heure des notifications <select data-in="notifHour">${[7, 8, 9, 10, 12, 18, 20].map((h) => `<option value="${h}" ${+(S.settings.notifHour ?? 9) === h ? 'selected' : ''}>${h} h</option>`).join('')}</select></label>` : ''}
       <label class="setb">${icon('bulb', 18)} Alerte si un compte passe sous <select data-in="alertMin">${[0, 50, 100, 200, 300, 500].map((v) => `<option value="${v}" ${+(S.settings.alertMin || 0) === v ? 'selected' : ''}>${v} €</option>`).join('')}</select></label>
@@ -899,7 +919,7 @@ function render() {
   const caret = ae && ae.selectionStart;
   const scrollEl = document.querySelector('.sheetm');
   const mScroll = scrollEl ? scrollEl.scrollTop : 0;
-  if (ui.screen !== 'app') { app.className = 'scr-lock'; app.innerHTML = pinView(); return; }
+  if (ui.screen !== 'app') { app.className = 'scr-lock'; app.innerHTML = pinView() + modalView(); return; }
   const s = sp();
   if (!s.onboarded) { app.className = 'scr-ob'; app.innerHTML = obView() + modalView(); }
   else {
@@ -919,8 +939,14 @@ const closeM = () => { ui.modal = null; render(); };
 // ============ actions ============
 const A = {
   pin: (e) => pinKey(e.dataset.k),
+  noPinStart: () => startWithoutPin(),
+  pinToggle: async () => {
+    if (noPin()) { ui.modal = { t: 'newPin', d: { p1: '', p2: '' }, enable: true }; return render(); }
+    const sec = randomSecret(); await V.changePin(sec, S); localStorage.setItem(NOPIN, sec); render(); toast('Code PIN désactivé : l\'appli s\'ouvre directement');
+  },
   prevVault: () => { if (V.swapPrev()) { ui.pin = ''; ui.msg = ''; render(); toast('Anciennes données remises : entre leur code'); } },
-  forgot: () => openConfirm('Code oublié', "Sans le code, les données chiffrées ne peuvent pas être lues. Tu peux tout effacer et recommencer, ou restaurer une sauvegarde après.", 'Tout effacer', () => { V.wipe(); S = null; ui.screen = 'create'; ui.modal = null; render(); }, true),
+  forgot: () => openConfirm('Code oublié', "Les données verrouillées de cet appareil sont mises de côté (pas effacées) et l'appli repart à zéro. Tu pourras ensuite récupérer une sauvegarde du téléphone, ou revenir aux anciennes données si tu retrouves leur code.", 'Repartir à zéro', () => { V.keepAside(); localStorage.removeItem('olb.vault'); V.resetFails(); localStorage.removeItem(NOPIN); S = null; ui.screen = 'create'; ui.modal = null; ui.pin = ''; ui.msg = ''; }),
+  _unused: () => openConfirm('Code oublié', "Sans le code, les données chiffrées ne peuvent pas être lues. Tu peux tout effacer et recommencer, ou restaurer une sauvegarde après.", 'Tout effacer', () => { V.wipe(); S = null; ui.screen = 'create'; ui.modal = null; render(); }, true),
   homeDay: (e) => { ui.tab = 'calendrier'; ui.subYm = curYm(); ui.subDay = +e.dataset.d; render(); setTimeout(() => { const el = document.querySelector('.calpage .blk'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 60); },
   tab: (e) => { ui.tab = e.dataset.t; ui.modal = null; window.scrollTo(0, 0); render(); },
   space: (e) => { S.current = e.dataset.s; ui.acc = 'all'; ui.ob = { i: 0, edit: null }; commit(); },
@@ -1040,7 +1066,7 @@ const A = {
     if (S.settings.notif) { S.settings.notif = false; if (NATIVE) try { const p = await LocalNotifications.getPending(); if (p.notifications.length) await LocalNotifications.cancel({ notifications: p.notifications.map((n) => ({ id: n.id })) }); } catch {} persist(); render(); return; }
     const ok = await askNotifPermission(); S.settings.notif = ok; persist(); render(); toast(ok ? 'Notifications activées' : "Autorise les notifications dans les réglages du téléphone"); if (ok) scheduleNotifs(); },
   changePin: () => openM('newPin', { p1: '', p2: '' }),
-  saveNewPin: async () => { const { p1, p2 } = ui.modal.d; if (!/^\d{6}$/.test(p1)) return toast('6 chiffres'); if (p1 !== p2) return toast('Les codes ne correspondent pas'); await V.changePin(p1, S); ui.modal = null; render(); toast('Code PIN modifié'); },
+  saveNewPin: async () => { const { p1, p2 } = ui.modal.d; if (!/^\d{6}$/.test(p1)) return toast('6 chiffres'); if (p1 !== p2) return toast('Les codes ne correspondent pas'); await V.changePin(p1, S); localStorage.removeItem(NOPIN); ui.modal = null; render(); toast('Code PIN activé'); },
   backup: async () => {
     if (NATIVE) {
       try {
@@ -1089,8 +1115,8 @@ const INPUTS = {
   goalPhoto: (el) => { const f = el.files[0]; if (!f) return; const img = new Image(); const url = URL.createObjectURL(f);
     img.onload = () => { const c = document.createElement('canvas'); const sc = Math.min(1, 720 / img.width); c.width = img.width * sc; c.height = img.height * sc; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ui.modal.d.photo = c.toDataURL('image/jpeg', 0.72); URL.revokeObjectURL(url); render(); };
     img.src = url; },
-  restoreLock: (el) => { const f = el.files[0]; if (!f) return; f.text().then((t) => { try { const o = JSON.parse(t); if (!o.salt || !o.iv || !o.ct) throw new Error('Ce fichier n\'est pas une sauvegarde OL Budget'); V.keepAside(); V.importVault(t); V.resetFails(); ui.pin = ''; ui.msg = ''; ui.screen = 'unlock'; render(); toast('Sauvegarde chargée : entre le code de cette sauvegarde (celui du téléphone)'); } catch (e) { toast(e.message || 'Fichier illisible'); } }); },
-  restore: (el) => { const f = el.files[0]; if (!f) return; f.text().then((t) => { try { V.importVault(t); S = null; ui.modal = null; ui.screen = 'unlock'; render(); toast('Sauvegarde restaurée : entre le code PIN de cette sauvegarde'); } catch (e) { toast(e.message); } }); },
+  restoreLock: (el) => { const f = el.files[0]; if (!f) return; f.text().then((t) => { try { const o = JSON.parse(t); if (!o.salt || !o.iv || !o.ct) throw new Error('Ce fichier n\'est pas une sauvegarde OL Budget'); V.keepAside(); V.importVault(t); V.resetFails(); localStorage.removeItem(NOPIN); ui.pin = ''; ui.msg = ''; ui.screen = 'unlock'; render(); toast('Sauvegarde chargée : entre le code de cette sauvegarde (celui du téléphone)'); } catch (e) { toast(e.message || 'Fichier illisible'); } }); },
+  restore: (el) => { const f = el.files[0]; if (!f) return; f.text().then((t) => { try { V.keepAside(); V.importVault(t); localStorage.removeItem(NOPIN); S = null; ui.modal = null; ui.screen = 'unlock'; render(); toast('Sauvegarde restaurée : entre le code PIN de cette sauvegarde'); } catch (e) { toast(e.message); } }); },
 };
 let rT = null; const softRender = () => { clearTimeout(rT); rT = setTimeout(render, 120); };
 
@@ -1109,7 +1135,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ============ verrouillage automatique ============
-function doLock() { if (!S) return; V.save(S); V.lock(); S = null; syncCats(); ui.modal = null; ui.screen = 'unlock'; ui.pin = ''; render(); }
+function doLock() { if (!S || noPin()) return; V.save(S); V.lock(); S = null; syncCats(); ui.modal = null; ui.screen = 'unlock'; ui.pin = ''; render(); }
 let hiddenAt = 0, lastAct = Date.now();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); if (S) V.save(S); }
@@ -1120,4 +1146,5 @@ setInterval(() => { if (S && Date.now() - lastAct > S.settings.autolock * 60000)
 window.addEventListener('beforeunload', () => { if (S) V.save(S); });
 
 render();
+autoOpen().catch(() => {});
 if (V.lockState().until > Date.now()) tick();
